@@ -3,246 +3,624 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Breezy · Mac'ini güvenle ferahlat</title>
+<meta name="description" content="Breezy, gereksiz dosyaları bulan, silince ne olacağını açıklayan ve yalnızca senin onayınla Çöp Kutusu'na taşıyan açık kaynak bir macOS temizleyicisi. Verilerin bu Mac'ten çıkmaz.">
 <link rel="icon" type="image/png" href="icon.png">
-<title>Breezy — Mac'inin diskini güvenle ferahlat</title>
-<meta name="description" content="Gereksiz dosyaları bulur, silince ne olacağını açıklar, yalnızca onayınla Çöp Kutusu'na taşır. Verilerin Mac'inden çıkmaz.">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:site_name" content="Breezy">
+<meta property="og:title" content="Breezy · Mac'ini güvenle ferahlat">
+<meta property="og:description" content="Gereksiz dosyaları bulur, silince ne olacağını açıklar ve yalnızca senin onayınla Çöp Kutusu'na taşır. Açık kaynak, yerelde çalışır.">
+<meta property="og:url" content="https://sercancelenk.github.io/breezy/">
+<meta property="og:image" content="https://sercancelenk.github.io/breezy/images/overview-dark.webp">
+<meta property="og:image:width" content="2560">
+<meta property="og:image:height" content="1920">
+<meta property="og:image:alt" content="Breezy genel bakış ekranı: 72,18 GB bulunan alan ve önbellek kartları">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#3f0e40">
 <style>
 :root{
-  --bg:#ffffff; --bg2:#f8f8f8; --text:#1d1c1d; --muted:#616061; --line:#dddddd;
-  --aub:#3f0e40; --aub2:#611f69; --green:#007a5a; --green2:#148567; --blue:#1264a3;
-  --red:#e01e5a; --yellow:#ecb22e; --mint:#2eb67d; --cyan:#36c5f0;
-  --shadow:0 20px 60px rgba(63,14,64,.18);
+  --aub:#3f0e40; --plum:#611f69; --green:#007a5a; --green-hi:#00684d;
+  --bg:#faf8fb; --surface:#ffffff; --tint:#f3eef5; --tint-2:#ebe3ee;
+  --text:#1c1520; --muted:#5b5261; --line:rgba(63,14,64,.12);
+  --eyebrow:#611f69; --link:#1264a3; --focus:#1264a3;
+  --ok:#00704f; --cmd:#8a5300; --never:#b8124a;
+  --ok-bg:rgba(0,122,90,.09); --cmd-bg:rgba(236,178,46,.16); --never-bg:rgba(224,30,90,.09);
+  --code-bg:#1b141e; --code-text:#ede6f0; --code-muted:#a99caf;
+  --shadow:0 0 0 1px rgba(40,10,45,.10),0 2px 6px -2px rgba(40,10,45,.12),0 40px 80px -30px rgba(40,10,45,.38);
+  --radius:22px;
+  --wrap:1200px;
+  --pad:clamp(20px,5vw,48px);
+  --sys:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
 }
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#1a1d21; --bg2:#222529; --text:#d1d2d3; --muted:#ababad; --line:#3a3c41; --shadow:0 20px 60px rgba(0,0,0,.5); }
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#120d14; --surface:#1a141d; --tint:#1f1823; --tint-2:#2a2030;
+    --text:#efeaf1; --muted:#aca2b1; --line:rgba(255,255,255,.09);
+    --eyebrow:#dcb0e3; --link:#7cc0ff; --focus:#7cc0ff;
+    --ok:#4fd3a0; --cmd:#f0c454; --never:#ff7a9c;
+    --ok-bg:rgba(46,182,125,.13); --cmd-bg:rgba(236,178,46,.13); --never-bg:rgba(224,30,90,.15);
+    --code-bg:#0b080d;
+    --shadow:0 0 0 1px rgba(255,255,255,.08),0 2px 6px -2px rgba(0,0,0,.5),0 40px 90px -30px rgba(0,0,0,.8);
+  }
 }
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-a{color:var(--blue);text-decoration:none}
-a:hover{text-decoration:underline}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--text)}
-.logo i{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--aub);color:#fff;font-style:normal;font-weight:800}
-nav .links{display:flex;gap:22px;font-size:15px}
-nav .links a{color:var(--muted)}
-.hero{background:linear-gradient(180deg,var(--aub) 0%,var(--aub2) 100%);color:#fff;padding:0 0 90px;border-radius:0 0 40px 40px;overflow:hidden}
-.hero nav .logo,.hero nav .links a{color:#fff}
-.hero nav .links a{opacity:.8}
-.hero-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;align-items:center;padding-top:40px}
-h1{font-size:clamp(34px,5vw,56px);line-height:1.08;margin:0 0 18px;font-weight:900;letter-spacing:-.02em}
-.hero p.lead{font-size:19px;opacity:.9;margin:0 0 26px;max-width:520px}
-.badges{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px}
-.badge{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}
-.btn{display:inline-block;background:var(--green);color:#fff;font-weight:700;padding:12px 22px;border-radius:8px;border:0;font-size:16px}
-.btn:hover{background:var(--green2);text-decoration:none}
-.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.5);margin-left:8px}
-.btn.ghost:hover{background:rgba(255,255,255,.12)}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--sys);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:var(--link);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:6px}
+code{font-family:var(--mono);font-size:.86em;background:var(--tint);border:1px solid var(--line);border-radius:6px;padding:.08em .38em;white-space:nowrap}
+h1,h2,h3{font-family:var(--display);color:var(--text);margin:0}
+h2{font-size:clamp(30px,4.2vw,48px);line-height:1.08;letter-spacing:-.025em;font-weight:700;text-wrap:balance}
+h3{font-size:19px;line-height:1.3;letter-spacing:-.01em;font-weight:650}
+p{margin:0}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 var(--pad)}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:16px;top:-60px;z-index:10;background:var(--surface);color:var(--text);padding:10px 16px;border-radius:10px;font-weight:600}
+.skip:focus{top:16px}
 
-/* Uygulama penceresi maketi */
-.win{background:var(--bg);color:var(--text);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;font-size:13px;border:1px solid rgba(255,255,255,.15)}
-.win-bar{display:flex;gap:7px;padding:10px 12px;background:var(--aub)}
-.win-bar b{width:11px;height:11px;border-radius:50%;display:block}
-.win-body{display:grid;grid-template-columns:150px 1fr}
-.side{background:var(--aub);color:#cfc3cf;padding:8px 8px 14px;min-height:330px}
-.side .ws{color:#fff;font-weight:800;padding:4px 8px 10px;border-bottom:1px solid rgba(255,255,255,.12);margin-bottom:8px}
-.side .it{display:flex;justify-content:space-between;padding:3px 8px;border-radius:6px;font-size:12.5px;white-space:nowrap}
-.side .it.on{background:#1164a3;color:#fff;font-weight:700}
-.side .it em{font-style:normal;background:#cd2553;color:#fff;border-radius:9px;padding:0 6px;font-size:11px;font-weight:700}
-.side .lock{margin-top:14px;background:rgba(255,255,255,.1);color:#fff;border-radius:6px;padding:6px 8px;font-size:11px}
-.main{padding:10px 14px}
-.main h4{margin:0;font-size:15px;font-weight:800}
-.main small{color:var(--muted)}
-.msg{display:flex;gap:9px;padding:9px 0;border-top:1px solid var(--line)}
-.msg:first-of-type{border-top:0}
-.av{width:30px;height:30px;border-radius:7px;flex:none;display:grid;place-items:center;color:#fff;font-size:14px}
-.msg b{font-weight:800}
-.code{font-family:ui-monospace,Menlo,monospace;color:var(--red);background:var(--bg2);border:1px solid var(--line);border-radius:3px;padding:0 4px;font-size:11.5px;margin-left:6px}
-.chip{display:inline-block;border:1px solid var(--line);border-radius:12px;padding:1px 8px;margin:4px 4px 0 0;font-size:11.5px;background:var(--bg2)}
-.warn{color:var(--red);font-weight:700}
-.ok{color:var(--mint);font-weight:700}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--eyebrow);margin-bottom:18px}
+.eyebrow::before{content:"";width:22px;height:4px;border-radius:2px;background:linear-gradient(90deg,#2eb67d 0 58%,transparent 58% 70%,#ecb22e 70%);flex:none}
+.lede{font-size:clamp(17px,1.6vw,20px);line-height:1.55;color:var(--muted);max-width:40em;margin-top:18px;text-wrap:pretty}
 
-section{padding:78px 0}
-section h2{font-size:clamp(26px,3.4vw,38px);line-height:1.15;margin:0 0 12px;font-weight:900;letter-spacing:-.01em}
-section .sub{color:var(--muted);font-size:18px;max-width:640px;margin:0 0 38px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:22px}
-.card .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:9px;color:#fff;font-size:18px;margin-bottom:12px}
-.card h3{margin:0 0 6px;font-size:17px}
-.card p{margin:0;color:var(--muted);font-size:15px}
-.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;counter-reset:s}
-.step{border-left:3px solid var(--green);padding:2px 0 2px 14px}
-.step:before{counter-increment:s;content:counter(s);display:block;font-weight:900;font-size:26px;color:var(--green)}
-.step b{display:block;margin-bottom:2px}
-.step span{color:var(--muted);font-size:15px}
-.privacy{background:var(--aub);color:#fff;border-radius:28px;padding:56px 44px}
+/* Ana eylem: tek bileşen. İndirme bağlantısı geldiğinde yalnızca data-cta öğelerinin href ve metni değişir. */
+.cta{display:inline-flex;align-items:center;gap:10px;background:var(--green);color:#fff;font-weight:650;font-size:16px;line-height:1;padding:15px 22px;border-radius:12px;text-decoration:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 8px 20px -8px rgba(0,80,58,.7);transition:background-color .15s}
+.cta:hover{background:var(--green-hi)}
+.cta svg{width:18px;height:18px;flex:none}
+.cta.small{font-size:14px;padding:10px 14px;border-radius:10px;gap:8px}
+.cta.small svg{width:15px;height:15px}
+.link-quiet{display:inline-flex;align-items:center;gap:6px;font-weight:600;text-decoration:none;padding:14px 6px}
+.link-quiet:hover{text-decoration:underline}
+
+/* Pencere çerçevesi: görüntüler gölgesiz, köşeleri saydam değil. */
+.window{position:relative;border-radius:1.45%/1.93%;overflow:hidden;box-shadow:var(--shadow);background:#1e1a20}
+.window img{width:100%}
+
+/* Üst bölüm */
+.hero{position:relative;isolation:isolate;color:#fff;--overlap:min(30vw,360px)}
+.hero::before{content:"";position:absolute;inset:0 0 auto 0;height:calc(100% - var(--overlap));z-index:-1;
+  background:
+    radial-gradient(60% 70% at 85% 0%,rgba(224,30,90,.20),transparent 70%),
+    radial-gradient(50% 60% at 0% 30%,rgba(54,197,240,.10),transparent 70%),
+    linear-gradient(170deg,#2c0a2e 0%,var(--aub) 38%,var(--plum) 100%)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:20px;padding-bottom:20px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-family:var(--display);font-weight:700;font-size:19px;letter-spacing:-.01em}
+.brand img{width:34px;height:34px}
+.topnav{display:flex;align-items:center;gap:6px}
+.topnav a:not(.cta){color:rgba(255,255,255,.82);text-decoration:none;font-size:15px;font-weight:500;padding:8px 12px;border-radius:8px}
+.topnav a:not(.cta):hover{color:#fff;background:rgba(255,255,255,.08)}
+.hero :focus-visible{outline-color:#fff}
+.hero-copy{text-align:center;padding-top:clamp(40px,7vw,88px);padding-bottom:clamp(40px,5vw,64px)}
+.hero .eyebrow{justify-content:center;color:#f1d9f4}
+.hero h1{color:#fff;font-size:clamp(40px,7.2vw,84px);line-height:1.02;letter-spacing:-.035em;font-weight:750;text-wrap:balance}
+.hero .lede{color:rgba(255,255,255,.84);margin:22px auto 0;max-width:34em}
+.hero-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px 18px;margin-top:34px}
+.hero-actions .link-quiet{color:#fff}
+.hero-meta{margin-top:18px;font-size:14px;color:rgba(255,255,255,.7)}
+.hero-shot{max-width:1120px;margin:0 auto}
+@media (prefers-reduced-motion:no-preference){
+  .hero-shot .window{animation:rise .9s cubic-bezier(.2,.7,.2,1) both .1s}
+  @keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+}
+
+/* Güven şeridi */
+.trust{padding-top:clamp(56px,7vw,88px);padding-bottom:clamp(24px,4vw,40px)}
+.trust ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr)}
+.trust li{padding:4px 28px;border-left:1px solid var(--line)}
+.trust li:first-child{border-left:0;padding-left:0}
+.trust h3{font-size:17px;display:flex;align-items:center;gap:10px}
+.trust h3 svg{width:20px;height:20px;color:var(--eyebrow);flex:none}
+.trust p{color:var(--muted);font-size:15px;line-height:1.5;margin-top:6px}
+
+section.block{padding:clamp(72px,10vw,140px) 0 0}
+.head{max-width:760px}
+
+/* Silersen ne olur? */
+.explain-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,5vw,72px);align-items:end;margin-top:56px}
+.states{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.states li{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;padding:18px 20px;border-radius:16px;background:var(--surface);border:1px solid var(--line)}
+.states .dot{grid-row:span 2;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;margin-top:1px}
+.states .dot svg{width:16px;height:16px}
+.states b{font-weight:650;font-size:16px}
+.states span{color:var(--muted);font-size:15px;line-height:1.5}
+.s-ok .dot{background:var(--ok-bg);color:var(--ok)}
+.s-cmd .dot{background:var(--cmd-bg);color:var(--cmd)}
+.s-never .dot{background:var(--never-bg);color:var(--never)}
+.stage{position:relative;border-radius:28px;overflow:hidden;background:
+  radial-gradient(80% 80% at 100% 0%,rgba(97,31,105,.16),transparent 60%),
+  linear-gradient(160deg,var(--tint) 0%,var(--tint-2) 100%);
+  padding:clamp(28px,4vw,48px) 0 0 clamp(28px,4vw,48px);aspect-ratio:7/6}
+.stage .window{width:150%;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.dev-note{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
+.dev-note p{color:var(--muted);font-size:16px;margin-top:8px}
+
+/* Downloads ve Documents */
+.split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(32px,5vw,80px);align-items:center}
+.facts{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid var(--line)}
+.facts li{display:grid;grid-template-columns:7.5em 1fr;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);font-size:16px}
+.facts dt,.facts .k{font-weight:650}
+.facts .v{color:var(--muted)}
+
+/* Büyük öğeler */
+.band{margin-top:clamp(72px,10vw,140px);background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:clamp(64px,8vw,110px) 0 0;overflow:hidden}
+.band-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);align-items:end}
+.thresholds{list-style:none;margin:20px 0 0;padding:4px;display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--tint);border:1px solid var(--line);border-radius:12px}
+.thresholds li{font-size:14px;font-weight:600;padding:6px 12px;border-radius:9px;color:var(--muted)}
+.thresholds li.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.band-shot{max-width:1040px;margin:clamp(40px,6vw,72px) auto 0;height:clamp(220px,40vw,520px);overflow:hidden;position:relative}
+.band-shot .window{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.band-shot::after{content:"";position:absolute;inset:auto 0 0 0;height:30%;background:linear-gradient(transparent,var(--surface));pointer-events:none}
+
+/* Güvenli temizlik */
+.flow-grid{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(32px,6vw,96px);align-items:center;margin-top:56px}
+.zoom{position:relative;overflow:hidden;border-radius:24px;box-shadow:var(--shadow);background:#2a2430}
+.zoom img{position:absolute;max-width:none}
+.zoom-confirm{aspect-ratio:1.28}
+.zoom-confirm img{width:217.4%;left:-58.7%;top:-54.2%}
+.zoom-ai{aspect-ratio:1.48}
+.zoom-ai img{width:196%;left:-48%;top:-58.7%}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{position:relative;padding:0 0 26px 52px;counter-increment:s}
+.steps li::before{content:counter(s);position:absolute;left:0;top:-2px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:var(--tint);color:var(--eyebrow);border:1px solid var(--line)}
+.steps li::after{content:"";position:absolute;left:16px;top:34px;bottom:2px;width:1px;background:var(--line)}
+.steps li:last-child{padding-bottom:0}
+.steps li:last-child::after{display:none}
+.steps li:last-child::before{background:var(--green);color:#fff;border-color:transparent}
+.steps b{display:block;font-weight:650}
+.steps span{display:block;color:var(--muted);font-size:15px;line-height:1.5;margin-top:2px}
+
+/* AI: ekran görüntüsü yalnızca koyu, panel iki temada da koyu */
+.ai-panel{margin-top:clamp(72px,10vw,140px);background:linear-gradient(160deg,#1d1420 0%,#160f18 100%);color:#efeaf1;border-radius:32px;padding:clamp(32px,6vw,80px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(32px,5vw,72px);align-items:center;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
+.ai-panel h2{color:#fff}
+.ai-panel .eyebrow{color:#dcb0e3}
+.ai-panel .lede{color:#c4bac8}
+.ai-panel :focus-visible{outline-color:#7cc0ff}
+.providers{list-style:none;margin:28px 0 0;padding:0}
+.providers li{padding:14px 0;border-top:1px solid rgba(255,255,255,.1);font-size:16px}
+.providers b{color:#fff;font-weight:650}
+.providers span{display:block;color:#b7acbc;font-size:15px}
+.ai-panel .note{margin-top:20px;font-size:15px;color:#b7acbc}
+.ai-panel code{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);color:#fff}
+
+/* Araçlar */
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:48px}
+.tool{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(26px,3.4vw,40px);display:flex;flex-direction:column}
+.tool p{color:var(--muted);margin-top:10px;font-size:16px}
+.tool .art{margin-top:auto;padding-top:28px}
+.gauge{width:100%;max-width:300px;height:auto;display:block}
+.gauge .track{stroke:var(--tint-2)}
+.gauge .fill{stroke:var(--plum)}
+@media (prefers-color-scheme:dark){.gauge .fill{stroke:#c98ad3}}
+.gauge .tick{stroke:var(--never)}
+.gauge text{font-family:var(--sys);fill:var(--muted);font-size:13px}
+.gauge .big{font-family:var(--display);fill:var(--text);font-size:34px;font-weight:700}
+.mem{width:100%;max-width:340px;height:auto;display:block}
+.mem .lbl{fill:var(--tint-2)}
+.mem .bar{fill:var(--plum)}
+@media (prefers-color-scheme:dark){.mem .bar{fill:#c98ad3}}
+.times{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.times span,.tag{font-family:var(--mono);font-size:13px;padding:4px 10px;border-radius:8px;background:var(--tint);border:1px solid var(--line);color:var(--text)}
+.tag{font-family:var(--sys);font-weight:600}
+.tool ul{list-style:none;margin:20px 0 0;padding:0}
+.tool li{padding:12px 0;border-top:1px solid var(--line);font-size:15.5px;color:var(--muted);display:flex;gap:12px;align-items:baseline}
+.tool li .tag{flex:none}
+.caption{font-size:13px;color:var(--muted);margin-top:10px}
+
+/* Gizlilik */
+.privacy{margin-top:clamp(72px,10vw,140px);background:linear-gradient(165deg,var(--aub) 0%,#4e1752 60%,var(--plum) 100%);color:#fff;border-radius:32px;padding:clamp(32px,6vw,80px);position:relative;overflow:hidden;isolation:isolate}
 .privacy h2{color:#fff}
-.privacy .sub{color:rgba(255,255,255,.78)}
-.privacy ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,1fr);gap:14px 30px}
-.privacy li{padding-left:30px;position:relative;font-size:16px}
-.privacy li:before{content:"✓";position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;background:var(--mint);color:#fff;font-size:12px;font-weight:900;display:grid;place-items:center;top:4px}
-.privacy li b{display:block}
-.privacy li span{opacity:.78;font-size:14.5px}
-table{width:100%;border-collapse:collapse;font-size:15px}
-th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.04em}
-pre{background:#1d1c1d;color:#e8e8e8;padding:18px 20px;border-radius:10px;overflow:auto;font-size:14px;line-height:1.55}
-pre .c{color:#9a9a9a}
-code{font-family:ui-monospace,Menlo,monospace}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:start}
-footer{border-top:1px solid var(--line);padding:30px 0 50px;color:var(--muted);font-size:14px}
-@media (max-width:860px){
-  .hero-grid,.two{grid-template-columns:1fr}
-  .grid{grid-template-columns:1fr 1fr}
-  .steps{grid-template-columns:1fr 1fr}
-  .privacy ul{grid-template-columns:1fr}
-  .privacy{padding:36px 22px}
-  nav .links{display:none}
+.privacy .eyebrow{color:#f1d9f4}
+.privacy .lede{color:rgba(255,255,255,.8)}
+.privacy :focus-visible{outline-color:#fff}
+.promises{display:grid;grid-template-columns:repeat(3,1fr);gap:32px 40px;margin:52px 0 0;padding:0}
+.promises div{border-top:1px solid rgba(255,255,255,.2);padding-top:18px}
+.promises dt{font-family:var(--display);font-weight:650;font-size:18px}
+.promises dd{margin:8px 0 0;color:rgba(255,255,255,.8);font-size:15px;line-height:1.55}
+.promises .ref{display:block;margin-top:10px;font-family:var(--mono);font-size:12.5px;color:rgba(255,255,255,.66)}
+.privacy code{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.16);color:#fff}
+
+/* Kategori tablosu */
+.table-wrap{margin-top:44px;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:15.5px}
+th,td{text-align:left;padding:16px 22px;vertical-align:top;border-top:1px solid var(--line)}
+thead th{border-top:0;background:var(--tint);font-size:12.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+tbody th{font-weight:650;white-space:nowrap}
+td{color:var(--muted)}
+td code{font-size:.84em}
+.lvl{display:inline-flex;align-items:center;gap:7px;font-weight:600;color:var(--text);white-space:nowrap}
+.lvl::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.lvl.hi{color:var(--ok)} .lvl.mid{color:var(--cmd)} .lvl.lo{color:var(--never)} .lvl.var{color:var(--muted)}
+td small{display:block;font-size:13.5px;line-height:1.45;color:var(--muted);margin-top:3px}
+.table-note{margin-top:16px;font-size:15px;color:var(--muted)}
+
+/* Kurulum ve SSS */
+.install-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(32px,6vw,88px);margin-top:48px;align-items:start}
+.install-steps{list-style:none;margin:0;padding:0;counter-reset:i}
+.install-steps>li{counter-increment:i;position:relative;padding-left:48px;margin-bottom:34px}
+.install-steps>li::before{content:counter(i);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--text);color:var(--bg)}
+.install-steps h3{font-size:18px;line-height:30px}
+.install-steps p{color:var(--muted);font-size:16px;margin-top:6px}
+pre{margin:14px 0 0;background:var(--code-bg);color:var(--code-text);border-radius:14px;padding:18px 20px;overflow-x:auto;font:14px/1.7 var(--mono);box-shadow:0 0 0 1px var(--line)}
+pre code{all:unset;white-space:pre}
+pre .c{color:var(--code-muted)}
+pre .p{color:#7ee2b8;user-select:none}
+.install-cta{margin-top:8px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.install-cta p{color:var(--muted);font-size:15px}
+.faq h3{font-size:22px;margin-bottom:12px}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;padding:18px 32px 18px 0;font-weight:600;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";position:absolute;right:6px;top:26px;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+details[open] summary::after{transform:rotate(-135deg);top:30px}
+details p{color:var(--muted);font-size:16px;padding:0 0 20px}
+
+footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);padding:36px 0 48px}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 32px;color:var(--muted);font-size:14.5px}
+.foot .brand{color:var(--text);font-size:17px}
+.foot .brand img{width:28px;height:28px}
+.foot nav{display:flex;flex-wrap:wrap;gap:8px 24px}
+
+@media (max-width:1000px){
+  .trust ul{grid-template-columns:1fr 1fr;row-gap:28px}
+  .trust li:nth-child(3){border-left:0;padding-left:0}
+  .promises{grid-template-columns:1fr 1fr}
 }
-@media (max-width:560px){ .grid,.steps{grid-template-columns:1fr} .win-body{grid-template-columns:1fr} .side{display:none} }
+@media (max-width:860px){
+  .topnav a:not(.cta){display:none}
+  .explain-grid,.split,.band-head,.flow-grid,.ai-panel,.install-grid,.tools{grid-template-columns:minmax(0,1fr)}
+  .split .copy{order:-1}
+  .stage{aspect-ratio:auto;height:clamp(260px,70vw,520px)}
+  .stage .window{width:120%}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .trust ul{grid-template-columns:1fr}
+  .trust li{border-left:0;padding:0}
+  .promises{grid-template-columns:1fr}
+  .stage .window{width:160%}
+  .facts li{grid-template-columns:1fr;gap:2px}
+  .hero-actions{flex-direction:column}
+  table,thead,tbody,tr,th,td{display:block}
+  thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  tbody tr{padding:16px 18px;border-top:1px solid var(--line)}
+  tbody tr:first-child{border-top:0}
+  tbody th,td{border:0;padding:0;white-space:normal}
+  td{margin-top:6px}
+  td[data-label]::before{content:attr(data-label);display:block;font-size:12px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);opacity:.85}
+  .cta.small .long{display:none}
+}
 </style>
 </head>
 <body>
+<a class="skip" href="#icerik">İçeriğe geç</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-arrow" viewBox="0 0 20 20"><path d="M7 4h9v9M16 4 4 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
 
 <header class="hero">
-  <div class="wrap">
-    <nav>
-      <a class="logo" href="#"><i>B</i> Breezy</a>
-      <div class="links"><a href="#ozellikler">Özellikler</a><a href="#gizlilik">Gizlilik</a><a href="#ai">AI</a><a href="#kurulum">Kurulum</a></div>
+  <div class="wrap topbar">
+    <a class="brand" href="./"><img src="icon.png" width="34" height="34" alt=""><span>Breezy</span></a>
+    <nav class="topnav" aria-label="Sayfa içi">
+      <a href="#ozellikler">Özellikler</a>
+      <a href="#gizlilik">Gizlilik</a>
+      <a href="#kategoriler">Neyi tarar</a>
+      <a href="#kurulum">Kurulum</a>
+      <a class="cta small" data-cta href="https://github.com/sercancelenk/breezy"><span>GitHub<span class="long">'da görüntüle</span></span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
     </nav>
-    <div class="hero-grid">
-      <div>
-        <h1>Mac'inin diskini güvenle ferahlat.</h1>
-        <p class="lead">Gereksiz dosyaları bulur, silince ne olacağını açıklar ve yalnızca senin onayınla Çöp Kutusu'na taşır. Verilerin Mac'inden çıkmaz.</p>
-        <div class="badges">
-          <span class="badge">🔒 Yerel çalışır</span>
-          <span class="badge">👁 Dosya içeriğini okumaz</span>
-          <span class="badge">↩︎ Kalıcı silme yok</span>
-          <span class="badge">✨ AI isteğe bağlı</span>
-        </div>
-        <a class="btn" href="#kurulum">Derle ve dene</a><a class="btn ghost" href="#gizlilik">Gizlilik taahhüdü</a>
-      </div>
-
-      <div class="win" aria-hidden="true">
-        <div class="win-bar"><b style="background:#ff5f57"></b><b style="background:#febc2e"></b><b style="background:#28c840"></b></div>
-        <div class="win-body">
-          <div class="side">
-            <div class="ws">Breezy ⌄</div>
-            <div class="it on"><span>⌂ Genel bakış</span><em>4</em></div>
-            <div class="it" style="margin-top:8px;color:#bfb0bf"><span>▾ Kategoriler</span></div>
-            <div class="it"><span># Önbellekler</span><em>1</em></div>
-            <div class="it"><span># Xcode</span><em>1</em></div>
-            <div class="it"><span># Geliştirici</span><em>1</em></div>
-            <div class="it"><span># Büyük öğeler</span><em>1</em></div>
-            <div class="lock">🔒 Verilerin bu Mac'ten çıkmaz</div>
-          </div>
-          <div class="main">
-            <h4># Genel bakış</h4><small>30,5 GB geri kazanılabilir • 4 öğe</small>
-            <div style="margin-top:8px">
-              <div class="msg"><div class="av" style="background:#1264a3">▤</div><div><b>JetBrains</b> <small>8 Eyl 2026</small><span class="code">4,4 GB</span><br>Uygulama önbelleği; yeniden oluşur<br><span class="ok">Silersen:</span> IDE indekslerini ilk açılışta yeniden kurar.<br><span class="chip">● Güven: Yüksek</span><span class="chip">↻ Kendiliğinden geri gelir ✦</span></div></div>
-              <div class="msg"><div class="av" style="background:#36c5f0">⚒</div><div><b>Archives</b> <small>Xcode</small><span class="code">9,5 GB</span><br>Xcode arşivleri<br><span class="warn">Silersen:</span> Yeniden üretilemez; dSYM sembolleri burada olabilir.<br><span class="chip">● Güven: Düşük</span><span class="chip">⚠ Geri gelmez</span></div></div>
-              <div class="msg"><div class="av" style="background:#2eb67d">❐</div><div><b>node_modules</b><span class="code">1,9 GB</span><br>npm bağımlılıkları<br><span class="chip">● Güven: Orta</span><span class="chip">↻ Komutla geri gelir</span></div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
+
+  <div class="wrap hero-copy">
+    <p class="eyebrow">macOS 26 için açık kaynak temizleyici</p>
+    <h1>Mac'ini güvenle ferahlat.</h1>
+    <p class="lede">Gereksiz dosyaları bulur, silince ne olacağını açıklar ve yalnızca senin onayınla Çöp Kutusu'na taşır. Verilerin bu Mac'ten çıkmaz.</p>
+    <div class="hero-actions">
+      <a class="cta" data-cta href="https://github.com/sercancelenk/breezy">GitHub'da görüntüle<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      <a class="link-quiet" href="#kurulum">Kaynaktan nasıl kurulur</a>
+    </div>
+    <p class="hero-meta">MIT lisanslı · SwiftUI ile yerel uygulama · Telemetri yok</p>
+  </div>
+
+  <figure class="wrap hero-shot" style="margin-block:0">
+    <div class="window">
+      <picture>
+        <source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="images/overview-light.webp" width="2560" height="1920" fetchpriority="high" alt="Breezy genel bakış ekranı: 72,18 GB bulunan alan, kategori hapları ve her önbellek için silinirse ne olacağını, güven seviyesini ve kendiliğinden geri gelip gelmediğini gösteren kartlar.">
+      </picture>
+    </div>
+  </figure>
 </header>
 
-<main class="wrap">
-  <section id="ozellikler">
-    <h2>Temizlemeden önce neyin ne olduğunu bil.</h2>
-    <p class="sub">Çoğu temizleyici ne sildiğini söylemez. Breezy her bulgu için "geri gelir mi, uygulama bozulur mu, kişisel verim olabilir mi?" sorusunu cevaplar.</p>
-    <div class="grid">
-      <div class="card"><div class="ic" style="background:#1264a3">⚡</div><h3>Hızlı akıllı tarama</h3><p>Önbellekler, loglar, Homebrew, Xcode, <code>node_modules</code>, <code>target</code>, <code>venv</code>… Paralel ve <code>fts</code> tabanlı; gerçek bir diskte yaklaşık 6 saniye.</p></div>
-      <div class="card"><div class="ic" style="background:#e01e5a">🔎</div><h3>Büyük öğeler taraması</h3><p>Kural bilmese bile 100 MB / 1 GB / 5 GB üzeri klasör ve dosyaları bulur. Hiçbiri otomatik seçilmez.</p></div>
-      <div class="card"><div class="ic" style="background:#2eb67d">🧭</div><h3>"Silersen ne olur?"</h3><p>Kendiliğinden / komutla / geri gelmez. JetBrains, Chrome, Spotify gibi bilinen uygulamalar için özel notlar.</p></div>
-      <div class="card"><div class="ic" style="background:#611f69">✨</div><h3>AI danışmanı</h3><p>İsteğe bağlı. Toplu iyileştirme ya da her kartta "AI'a sor". Anthropic, OpenAI uyumlu veya şirket LLM'in.</p></div>
-      <div class="card"><div class="ic" style="background:#ecb22e">🗂</div><h3>Kategori bazlı tarama</h3><p>Soldaki kategoriyi seç, "Bu kategoriyi tara". Diğer sonuçların ve seçimlerin korunur.</p></div>
-      <div class="card"><div class="ic" style="background:#007a5a">↩︎</div><h3>Güvenli temizlik</h3><p>Önce önizleme, sonra Çöp Kutusu. Her şey geri alınabilir. Korunan klasörler asla silinemez.</p></div>
+<main id="icerik">
+  <section class="wrap trust" aria-labelledby="trust-h">
+    <h2 id="trust-h" class="sr">Temel taahhütler</h2>
+    <ul>
+      <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Yerelde çalışır</h3><p>Tarama ev dizininde, bu Mac'te yapılır. Dosya içeriği okunmaz.</p></li>
+      <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 10.2a1 1 0 0 0 1 .8h5.4a1 1 0 0 0 1-.8L14.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Kalıcı silme yok</h3><p>Her şey Çöp Kutusu'na taşınır ve oradan geri alınabilir.</p></li>
+      <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15 15 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Telemetri yok</h3><p>Analitik ve hesap yok. AI kapalıyken ağ bağlantısı da yok.</p></li>
+      <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 6-4 4 4 4M13 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Açık kaynak</h3><p>MIT lisanslı. Her taahhüt kodda doğrulanabilir.</p></li>
+    </ul>
+  </section>
+
+  <section id="ozellikler" class="block" aria-labelledby="explain-h">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Silersen ne olur?</p>
+        <h2 id="explain-h">Temizlemeden önce neyin ne olduğunu bil.</h2>
+        <p class="lede">Çoğu temizleyici ne sildiğini söylemez. Breezy her bulgu için geri gelir mi, uygulama bozulur mu, kişisel verin olabilir mi sorularını cevaplar. Yalnızca yüksek güvenli ve geri gelen öğeler önceden seçilir.</p>
+      </div>
+      <div class="explain-grid">
+        <div>
+          <ul class="states">
+            <li class="s-ok"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Kendiliğinden geri gelir</b><span>Uygulama önbelleği gibi. İlk açılış biraz yavaşlayabilir.</span></li>
+            <li class="s-cmd"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 5 3 3-3 3M8 11h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Komutla geri gelir</b><span><code>node_modules</code> için <code>npm install</code> gibi. İnternet gerekebilir.</span></li>
+            <li class="s-never"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 4v5M8 11.6v.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Geri gelmez</b><span>Xcode Archives, cihaz yedeği, kendi dosyaların. Asla otomatik seçilmez.</span></li>
+          </ul>
+          <div class="dev-note">
+            <h3>Geliştirici artifact'ları</h3>
+            <p><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code> ve <code>__pycache__</code> proje köklerinde bulunur. Güven projenin yaşına göre verilir: son 7 günde değişen proje düşük güvenle gelir ve seçilmez. JetBrains, Chrome, Spotify, Playwright, CocoaPods gibi bilinen uygulamalar için ayrıca uygulamaya özel notlar var.</p>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="window">
+            <picture>
+              <source srcset="images/developer-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="images/developer-light.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Geliştirici artifact'ları ekranı: target, .venv ve node_modules klasörleri, her biri Komutla geri gelir etiketiyle. Son 7 günde değişen öğe seçili değil.">
+            </picture>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section>
-    <h2>Dört adımda ferahlık</h2>
-    <p class="sub">Karar her zaman sende.</p>
-    <div class="steps">
-      <div class="step"><b>Tara</b><span>Bilinen kalıplar paralel taranır; yalnızca yol ve boyut okunur.</span></div>
-      <div class="step"><b>İncele</b><span>Güven, geri gelme durumu ve risk her kartta. İstersen AI'a sor.</span></div>
-      <div class="step"><b>Önizle</b><span>Tam liste ve riskli öğeler vurgulanır; güvenlik geçidi son kez doğrular.</span></div>
-      <div class="step"><b>Çöp Kutusu'na taşı</b><span>Kalıcı silme yok; istediğini geri koyabilirsin.</span></div>
+  <section class="block" aria-labelledby="files-h">
+    <div class="wrap split">
+      <div class="window">
+        <img src="images/downloads-dark.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Downloads ekranı: 90 günden eski öğeler Güven: Düşük ve Kullanıcı verisi olabilir etiketleriyle listelenmiş, hiçbiri seçili değil.">
+      </div>
+      <div class="copy">
+        <p class="eyebrow">Dosyalarım</p>
+        <h2 id="files-h">Unuttuklarını hatırlatır, seçmez.</h2>
+        <p class="lede">Downloads ve Documents kişisel veri sayılır. Breezy onları sana gösterir, karar senin kalır.</p>
+        <ul class="facts">
+          <li><span class="k">Downloads</span><span class="v">90 günden eski üst düzey öğeler. Kurulum dosyaları (<code>.dmg</code>, <code>.pkg</code>, <code>.iso</code>, <code>.ipsw</code>) ayrı listelenir.</span></li>
+          <li><span class="k">Documents</span><span class="v">100 MB üstü ve 1 yıldır değişmemiş dosyalar.</span></li>
+          <li><span class="k">Seçim</span><span class="v">Hiçbiri önceden seçilmez. Güven düşük gelir.</span></li>
+        </ul>
+      </div>
     </div>
   </section>
 
-  <section id="gizlilik">
-    <div class="privacy">
-      <h2>Gizlilik pazarlık konusu değil.</h2>
-      <p class="sub">Disklerinde ne olduğu senin işin. Breezy bunu görmek zorunda değil, görmez de.</p>
-      <ul>
-        <li><b>Ağ bağlantısı yok</b><span>AI kapalıyken uygulama ağa hiç bağlanmaz. Telemetri, analitik, hesap yok.</span></li>
-        <li><b>Dosya içeriği okunmaz</b><span>Yalnızca yol, boyut ve tarih bilgisi kullanılır.</span></li>
-        <li><b>AI senin onayınla</b><span>Açıksa yalnızca gizlenmiş yol (<code>~/…</code>), boyut ve yaş gider. Gönderilecek metni önce görür, onaylarsın.</span></li>
-        <li><b>Yerel model desteği</b><span>Ollama gibi yerel bir modelle hiçbir şey Mac'inden çıkmaz.</span></li>
-        <li><b>API key Keychain'de</b><span>Ayar dosyasında, logda ya da hata mesajında asla yer almaz.</span></li>
-        <li><b>Kalıcı silme yok</b><span>Her şey Çöp Kutusu'na gider. Ev dizini, Belgeler, <code>.ssh</code>, Keychain, iCloud ve Mesajlar korunur.</span></li>
-      </ul>
-    </div>
-  </section>
-
-  <section id="ai">
-    <div class="two">
+  <section class="band" aria-labelledby="large-h">
+    <div class="wrap band-head">
       <div>
-        <h2>İstediğin yapay zekayı bağla.</h2>
-        <p class="sub" style="margin-bottom:18px">Ayarlar'dan host, model ve API key ver. Şirketinin LLM platformu dahil.</p>
+        <p class="eyebrow">Keşfet · Büyük öğeler</p>
+        <h2 id="large-h">Unutulmuş dev dosyaları bulur. Hiçbirini kendisi seçmez.</h2>
+      </div>
+      <div>
+        <p class="lede" style="margin-top:0">Eşiğin üstündeki klasör ve dosyaları, kural bilmese bile ev dizininde bulur. Önce Belgeler, Masaüstü, İndirilenler gibi günlük klasörler taranır, <code>Library</code> en sona kalır. Kendi taraması ve seçimi vardır, Genel bakış toplamlarına karışmaz.</p>
+        <ul class="thresholds" aria-label="Eşik seçenekleri, varsayılan 1 GB">
+          <li>100 MB</li><li>500 MB</li><li class="on">1 GB</li><li>5 GB</li>
+        </ul>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="band-shot">
+        <div class="window">
+          <picture>
+            <source srcset="images/large-items-dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/large-items-light.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Büyük öğeler taraması: 59,87 GB bulundu, Hiçbiri otomatik seçilmez notu ve Geri gelmez olarak işaretli büyük klasörler.">
+          </picture>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="safe-h">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Güvenli temizlik</p>
+        <h2 id="safe-h">Hiçbir şey kalıcı silinmez.</h2>
+        <p class="lede">Temizlemeden önce tam listeyi görürsün. Riskli öğeler işaretlidir. Onayladığında öğeler Çöp Kutusu'na taşınır, alan Çöp Kutusu'nu boşaltınca açılır.</p>
+      </div>
+      <div class="flow-grid">
+        <div class="zoom zoom-confirm">
+          <picture>
+            <source srcset="images/confirm-dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/confirm-light.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Onay penceresi: 27 öğe, 37,35 GB. Öğeler silinmez, Çöp Kutusu'na taşınır. Geri gelmeyebilecek 3 öğe listede uyarı işaretiyle gösteriliyor.">
+          </picture>
+        </div>
+        <ol class="steps">
+          <li><b>Tara</b><span>Kural motoru ev dizinindeki bilinen kalıpları paralel tarar. Gerçek bir diskte yaklaşık 6 saniye.</span></li>
+          <li><b>Seç</b><span>Büyük öğeler, kullanıcı verisi ve geri gelmeyenler asla önceden seçilmez.</span></li>
+          <li><b>Önizle</b><span>Onay penceresi tam listeyi gösterir, riskli öğeleri vurgular.</span></li>
+          <li><b>Güvenlik geçidi</b><span>Temizleme anında her öğe yeniden doğrulanır. Ev dizini, <code>.ssh</code>, Keychain ve iCloud gibi korunan yollar silinemez.</span></li>
+          <li><b>Çöp Kutusu</b><span>İstediğini oradan geri koyabilirsin.</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="ai-h">
+    <div class="ai-panel">
+      <div>
+        <p class="eyebrow">AI danışmanı, isteğe bağlı</p>
+        <h2 id="ai-h">Ne gideceğini önce sen görürsün.</h2>
+        <p class="lede">Toplu iyileştirme ya da her kartta "AI'a sor". Gönderilecek metin önizlenir, sen onaylamadan gitmez. Yalnızca gizlenmiş yol, boyut, kategori, yaş ve kural bilgisi gider, dosya içeriği asla.</p>
+        <ul class="providers">
+          <li><b>Claude (Anthropic)</b><span>Anthropic API</span></li>
+          <li><b>OpenAI uyumlu</b><span>Ollama, LM Studio, LiteLLM, Azure OpenAI, şirket geçitleri</span></li>
+          <li><b>Özel HTTP</b><span>Şirket içi LLM platformu, kendi gövde şablonunla</span></li>
+        </ul>
+        <p class="note">Yerel bir modelle (ör. Ollama) hiçbir veri Mac'inden çıkmaz. AI kuralın uyarılarını gevşetemez, güveni en fazla bir seviye artırabilir. Uygulama AI olmadan da tam çalışır.</p>
+      </div>
+      <div class="zoom zoom-ai">
+        <img src="images/ai-preview-dark.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="AI'a gönderilecek veri penceresi: Yalnızca metadata gider, dosya içeriği gönderilmez. Önizlenen JSON yalnızca yol, boyut, yaş ve kural bilgisini içeriyor, örneğin ~/Projects/blog/node_modules.">
+      </div>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="tools-h">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Araçlar</p>
+        <h2 id="tools-h">Taramanın dışında da göz kulak olur.</h2>
+      </div>
+      <div class="tools">
+        <article class="tool">
+          <h3>Disk dolu uyarısı</h3>
+          <p>Disk doluluğu %70'e ulaşırsa macOS bildirimi gönderir. Bir LaunchAgent günde 3 kez kontrol eder. İlk açılışta kurulur, bildirim izni verirsen uygulama kapalıyken de çalışır. Tarama yapmaz, yalnızca sistemin toplam ve kullanılan alan değerini okur.</p>
+          <div class="times" aria-label="Kontrol saatleri"><span>09:00</span><span>14:00</span><span>20:00</span></div>
+          <div class="art">
+            <svg class="gauge" viewBox="0 0 300 170" aria-hidden="true" focusable="false">
+              <path class="track" d="M30 150a120 120 0 0 1 240 0" fill="none" stroke-width="18" stroke-linecap="round"/>
+              <path class="fill" d="M30 150a120 120 0 0 1 240 0" fill="none" stroke-width="18" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100"/>
+              <line class="tick" x1="211.7" y1="65.1" x2="231.1" y2="38.4" stroke-width="3" stroke-linecap="round"/>
+              <text class="big" x="150" y="138" text-anchor="middle">%70</text>
+              <text x="150" y="162" text-anchor="middle">uyarı eşiği</text>
+            </svg>
+            <p class="caption">Temsilî çizim.</p>
+          </div>
+        </article>
+        <article class="tool">
+          <h3>Çalışan uygulamalar</h3>
+          <p>Araçlar altında en çok bellek kullanan uygulamaları listeler. Finder, Dock ve Breezy'nin kendisi listelenmez.</p>
+          <ul>
+            <li><span class="tag">Kapat</span><span>Uygulamadan nazikçe kapanmasını ister.</span></li>
+            <li><span class="tag">Zorla kapat</span><span>Onaydan sonra uygulamayı anında sonlandırır.</span></li>
+          </ul>
+          <div class="art">
+            <svg class="mem" viewBox="0 0 300 120" aria-hidden="true" focusable="false">
+              <g class="lbl"><rect x="0" y="6" width="54" height="10" rx="5"/><rect x="0" y="38" width="40" height="10" rx="5"/><rect x="0" y="70" width="62" height="10" rx="5"/><rect x="0" y="102" width="46" height="10" rx="5"/></g>
+              <g class="bar"><rect x="80" y="4" width="220" height="14" rx="7"/><rect x="80" y="36" width="150" height="14" rx="7" opacity=".75"/><rect x="80" y="68" width="96" height="14" rx="7" opacity=".55"/><rect x="80" y="100" width="54" height="14" rx="7" opacity=".4"/></g>
+            </svg>
+            <p class="caption">Temsilî çizim. Bellek kullanımına göre sıralı liste.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="gizlilik" class="wrap" aria-labelledby="privacy-h">
+    <div class="privacy">
+      <div class="head">
+        <p class="eyebrow">Gizlilik</p>
+        <h2 id="privacy-h">Verilerin bu Mac'ten çıkmaz.</h2>
+        <p class="lede">Disklerinde ne olduğu senin işin. Aşağıdaki her taahhüdün kodda nerede durduğu belli.</p>
+      </div>
+      <dl class="promises">
+        <div><dt>Ağ bağlantısı yok</dt><dd>AI kapalıyken uygulama ağa çıkmaz (yalnızca senin başlattığın bağlantı testi hariç). Ağa yalnızca AI modülü çıkar. Telemetri, analitik, hesap yok.<span class="ref">Sources/AI/AIProvider.swift</span></dd></div>
+        <div><dt>Dosya içeriği okunmaz</dt><dd>AI'a yalnızca gizlenmiş yol (<code>~/…</code>), boyut, kategori, yaş ve kural bilgisi gider.<span class="ref">Sources/AI/AIPrompt.swift</span></dd></div>
+        <div><dt>Önce önizleme, sonra onay</dt><dd>Önizleme, gönderilecek metnin birebir aynısıdır. Sen onaylamadan hiçbir şey gitmez.<span class="ref">AIPrompt.preview</span></dd></div>
+        <div><dt>API key Keychain'de</dt><dd>Ayar dosyasında, loglarda ya da hata metinlerinde yer almaz.<span class="ref">Sources/Preferences/SecretStore.swift</span></dd></div>
+        <div><dt>Kalıcı silme yok</dt><dd>Yalnızca Çöp Kutusu'na taşıma. Alan, Çöp Kutusu'nu boşaltınca açılır.<span class="ref">Sources/Cleaning/</span></dd></div>
+        <div><dt>Korunan yollar</dt><dd>Ev dizini ile Belgeler, Masaüstü, İndirilenler gibi klasörlerin kendisi silinemez. <code>.ssh</code>, <code>.gnupg</code>, Keychain, iCloud ve Mesajlar altındaki hiçbir şeye dokunulmaz. Ev dizini dışı reddedilir.<span class="ref">Sources/Safety/SafetyGate.swift</span></dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="kategoriler" class="block" aria-labelledby="cat-h">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Neyi tarar</p>
+        <h2 id="cat-h">Kurallar belli, sonuçlar öngörülebilir.</h2>
+        <p class="lede">Her kategori deterministik bir kuraldan gelir. Kenar çubuğunda bir kategori seçip yalnızca onu tarayabilirsin, diğer sonuçlar ve seçimler korunur.</p>
+      </div>
+      <div class="table-wrap">
         <table>
-          <tr><th>Profil</th><th>Ne için</th></tr>
-          <tr><td><b>Claude</b></td><td>Anthropic API</td></tr>
-          <tr><td><b>OpenAI uyumlu</b></td><td>Ollama, LM Studio, LiteLLM, Azure, geçitler</td></tr>
-          <tr><td><b>Özel HTTP</b></td><td>Şirket içi LLM: kendi gövde şablonun, kendi kimlik doğrulaman</td></tr>
+          <thead><tr><th scope="col">Kategori</th><th scope="col">Kaynak</th><th scope="col">Varsayılan güven</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Uygulama önbellekleri</th><td data-label="Kaynak"><code>~/Library/Caches/*</code> (Homebrew hariç)</td><td data-label="Güven"><span class="lvl hi">Yüksek</span></td></tr>
+            <tr><th scope="row">Log dosyaları</th><td data-label="Kaynak"><code>~/Library/Logs/*</code></td><td data-label="Güven"><span class="lvl hi">Yüksek</span></td></tr>
+            <tr><th scope="row">Homebrew</th><td data-label="Kaynak"><code>~/Library/Caches/Homebrew</code></td><td data-label="Güven"><span class="lvl hi">Yüksek</span></td></tr>
+            <tr><th scope="row">Xcode</th><td data-label="Kaynak">DerivedData ve CoreSimulator Caches yüksek, iOS DeviceSupport orta, Archives düşük ve geri gelmez</td><td data-label="Güven"><span class="lvl var">Değişir</span></td></tr>
+            <tr><th scope="row">Geliştirici artifact'ları</th><td data-label="Kaynak"><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code>, <code>.venv</code>, <code>__pycache__</code></td><td data-label="Güven"><span class="lvl var">Yaşa göre</span><small>7 günden yeni düşük, 30 günden yeni orta, sonrası yüksek</small></td></tr>
+            <tr><th scope="row">Cihaz yedekleri</th><td data-label="Kaynak"><code>MobileSync/Backup/*</code></td><td data-label="Güven"><span class="lvl mid">Orta</span><small>Geri gelmez</small></td></tr>
+            <tr><th scope="row">Kurulum dosyaları</th><td data-label="Kaynak"><code>~/Downloads</code> içinde <code>.dmg</code>, <code>.pkg</code>, <code>.iso</code>, <code>.ipsw</code></td><td data-label="Güven"><span class="lvl mid">Düşük veya orta</span></td></tr>
+            <tr><th scope="row">Downloads</th><td data-label="Kaynak">90 günden eski üst düzey öğeler</td><td data-label="Güven"><span class="lvl lo">Düşük</span><small>Kullanıcı verisi, seçili gelmez</small></td></tr>
+            <tr><th scope="row">Documents</th><td data-label="Kaynak">100 MB üstü, 1 yıldır değişmemiş dosyalar</td><td data-label="Güven"><span class="lvl lo">Düşük</span><small>Kullanıcı verisi, seçili gelmez</small></td></tr>
+            <tr><th scope="row">Büyük öğeler</th><td data-label="Kaynak">Ev dizininde eşiğin üstündeki klasör ve dosyalar</td><td data-label="Güven"><span class="lvl lo">Düşük</span><small>Hiçbir zaman seçili değil</small></td></tr>
+          </tbody>
         </table>
       </div>
-<pre><span class="c">// Özel HTTP profili — gövde şablonu</span>
-{
-  "model": "{{model}}",
-  "system": "{{system}}",
-  "prompt": "{{prompt}}"
-}
-<span class="c">// Yanıt yolu</span>
-output.text</pre>
+      <p class="table-note">Yalnızca ev dizini taranır. Harici diskler ve sistem alanı kapsam dışıdır.</p>
     </div>
   </section>
 
-  <section>
-    <h2>Neyi tarar?</h2>
-    <p class="sub">Önceden tanımlı kurallar + ev dizininde büyük öğe taraması.</p>
-    <table>
-      <tr><th>Kategori</th><th>Örnek</th><th>Varsayılan</th></tr>
-      <tr><td>Uygulama önbellekleri</td><td><code>~/Library/Caches/*</code></td><td>Yüksek güven</td></tr>
-      <tr><td>Loglar, Homebrew</td><td><code>~/Library/Logs</code>, Homebrew önbelleği</td><td>Yüksek güven</td></tr>
-      <tr><td>Xcode</td><td>DerivedData, Simulator, DeviceSupport, <b>Archives</b></td><td>Archives asla seçili gelmez</td></tr>
-      <tr><td>Geliştirici artifact'ları</td><td><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code>, <code>__pycache__</code></td><td>Projenin yaşına göre</td></tr>
-      <tr><td>Cihaz yedekleri, kurulum dosyaları</td><td>iPhone yedekleri, <code>.dmg</code> <code>.pkg</code> <code>.iso</code></td><td>Elle seçilir</td></tr>
-      <tr><td>Büyük öğeler</td><td>Eşiğin üstündeki klasör/dosyalar</td><td>Asla seçili gelmez</td></tr>
-    </table>
-  </section>
-
-  <section id="kurulum">
-    <h2>Derle ve dene</h2>
-    <p class="sub">macOS 26 ve Xcode 26.3 gerekir.</p>
-<pre><span class="c"># derle ve test et</span>
-swift build -q &amp;&amp; swift test -q
-
-<span class="c"># .app paketini oluştur ve aç</span>
-scripts/make-app.sh
-open build/Breezy.app</pre>
-    <p style="color:var(--muted)">İlk açılışta <b>Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi</b>'ne uygulamayı ekle. Ayrıntılar için <a href="../README.md">README</a>.</p>
+  <section id="kurulum" class="block" aria-labelledby="install-h">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Kurulum</p>
+        <h2 id="install-h">Kaynaktan derle ve kullan.</h2>
+        <p class="lede">Hazır bir indirme yok. Uygulamayı kendi Mac'inde derlersin, ad-hoc imzalı paket yalnızca o Mac'te çalışır.</p>
+      </div>
+      <div class="install-grid">
+        <div>
+          <ol class="install-steps">
+            <li>
+              <h3>Gereksinimler</h3>
+              <p>macOS 26 ve Xcode 26.3 (Swift 6.2).</p>
+            </li>
+            <li>
+              <h3>Derle ve Uygulamalar'a kopyala</h3>
+<pre><code><span class="p">$ </span>git clone https://github.com/sercancelenk/breezy.git
+<span class="p">$ </span>cd breezy
+<span class="p">$ </span>scripts/make-app.sh
+<span class="p">$ </span>cp -R build/Breezy.app /Applications/
+<span class="p">$ </span>open /Applications/Breezy.app</code></pre>
+              <p>Testleri çalıştırmak istersen <code>swift test -q</code>.</p>
+            </li>
+            <li>
+              <h3>İlk açılış</h3>
+              <p>macOS "doğrulanamadı" derse uygulamaya sağ tıkla ve Aç'ı seç. Sonra Sistem Ayarları, Gizlilik ve Güvenlik, Tam Disk Erişimi altından uygulamayı ekle ve yeniden aç. Verilmezse Breezy bunu söyler ve taranabilen yerlerle çalışır.</p>
+            </li>
+          </ol>
+          <div class="install-cta">
+            <a class="cta" data-cta href="https://github.com/sercancelenk/breezy">GitHub'da görüntüle<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+            <p>Ayrıntılar ve mimari README'de.</p>
+          </div>
+        </div>
+        <div class="faq" id="sss">
+          <h3>Sık sorulanlar</h3>
+          <details>
+            <summary>Dosyalarımı AI görüyor mu?</summary>
+            <p>Hayır. Dosya içeriği hiçbir zaman okunmaz. AI açıksa yalnızca gizlenmiş yol, boyut ve yaş gider ve her seferinde önce sen onaylarsın.</p>
+          </details>
+          <details>
+            <summary>Yanlışlıkla bir şey silersem?</summary>
+            <p>Hiçbir şey kalıcı silinmez. Çöp Kutusu'ndan geri koyabilirsin.</p>
+          </details>
+          <details>
+            <summary>Alan neden hemen açılmadı?</summary>
+            <p>Öğeler Çöp Kutusu'na taşınır. Alan Çöp Kutusu'nu boşaltınca açılır, uygulama bunu hatırlatır.</p>
+          </details>
+          <details>
+            <summary><code>node_modules</code>'u silersem proje bozulur mu?</summary>
+            <p>Hayır, <code>npm install</code> ile geri gelir. İnternet gerekir ve eski sürüm yayından kalktıysa kurulamayabilir, uygulama bunu not düşer.</p>
+          </details>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 
 <footer>
-  <div class="wrap">Breezy · Yerel, açık ve güvenli Mac temizliği. Verilerin senin.</div>
+  <div class="wrap foot">
+    <a class="brand" href="./"><img src="icon.png" width="28" height="28" alt="" loading="lazy"><span>Breezy</span></a>
+    <p>Yerel, açık ve geri alınabilir Mac temizliği.</p>
+    <nav aria-label="Alt bilgi">
+      <a href="https://github.com/sercancelenk/breezy">GitHub</a>
+      <a href="https://github.com/sercancelenk/breezy/blob/main/LICENSE">MIT Lisansı</a>
+    </nav>
+  </div>
 </footer>
 </body>
 </html>

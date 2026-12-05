@@ -18,7 +18,7 @@ Verilerin bu Mac'ten çıkmaz.
 
 [Özellikler](#özellikler) · [Derleme](#derleme-ve-çalıştırma) · [Gizlilik](#gizlilik-ve-güvenlik) · [Mimari](#mimari) · [Tanıtım sayfası](docs/index.html)
 
-<img src="docs/images/image.png" alt="Breezy ana ekran" width="900" />
+<img src="docs/images/overview-dark.webp" alt="Breezy ana ekran" width="900" />
 
 </div>
 
@@ -139,7 +139,7 @@ Kurallar bu bilgiyi deterministik olarak verir; AI yalnızca kuralın bilmediği
 Gereksinimler: **macOS 26**, **Xcode 26.3** (Swift 6.2).
 
 ```bash
-git clone <repo-url> && cd cleaner-app
+git clone https://github.com/sercancelenk/breezy.git && cd breezy
 swift build -q          # derle
 swift test -q           # 88 test
 scripts/make-app.sh     # evrensel (arm64 + x86_64) release derle, build/Breezy.app üret (ad-hoc imza)
