@@ -19,10 +19,11 @@ jobs:
       - run: swift test -q --skip-build
         env:
           BREEZY_SNAPSHOTS: ${{ runner.temp }}/ekranlar
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ekranlar
-          path: ${{ runner.temp }}/ekranlar
-          if-no-files-found: ignore
-          retention-days: 3
+      # Örnek verilerle çizilen ekranların küçük kopyaları; gözle kontrol için günlüğe yazılır.
+      - if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/ekranlar/*.jpg; do
+            [ -e "$f" ] || continue
+            sips -Z 1180 -s formatOptions 55 "$f" >/dev/null
+            echo "@@$(basename "$f") $(base64 -i "$f" | tr -d '\n')"
+          done
