@@ -206,7 +206,10 @@ private final class Latch: @unchecked Sendable {
 private struct SlowTree: TreeScanning {
     let latch: Latch
     func scan(home: URL, cancel: CancelFlag, onNode: @escaping @Sendable (FolderNode, String) -> Void) -> FolderNode? {
-        let h = home.path, a = folder(h + "/Documents/a", 3_000), docs = folder(h + "/Documents", 5_000, [a])
+        let h = home.path
+        var a = folder(h + "/Documents/a", 3_000)
+        a.inode = FileIdentity(of: a.url)?.inode ?? 0
+        let docs = folder(h + "/Documents", 5_000, [a])
         onNode(a, docs.path); onNode(docs, h)
         onNode(folder(h + "/Movies/m", 1_000), h + "/Movies")
         latch.wait()
@@ -217,6 +220,7 @@ private struct SlowTree: TreeScanning {
 /// İlk taramada biten klasör hemen kesinleşir; bitmeyen klasör seçilemez.
 @MainActor @Test func finishedFoldersAppearWhileTheRestIsStillMeasured() async throws {
     let t = try TempDir(); defer { t.remove() }
+    try t.dir("Documents/a")
     let latch = Latch(), m = model(t, scanner: SlowTree(latch: latch))
     m.files.start()
     while m.files.tree?.children.count != 2 { await Task.yield() }

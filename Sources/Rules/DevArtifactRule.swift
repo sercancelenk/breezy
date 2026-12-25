@@ -107,6 +107,6 @@ struct DevArtifactRule: Rule {
         let reason = ageDays < 7 ? pattern.reason + " (son 7 günde değişti)" : pattern.reason
         return Finding(url: url, size: size.bytes, category: .devArtifact, confidence: confidence,
                        reason: reason, lastModified: mtime, impact: pattern.impact,
-                       caution: Self.ageCaution, fileCount: size.files)
+                       caution: Self.ageCaution, fileCount: size.files, newest: size.newest)
     }
 }

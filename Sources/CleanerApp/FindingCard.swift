@@ -31,7 +31,7 @@ struct FindingCard: View {
                 Text(finding.reason)
                     .font(.system(size: 13)).foregroundStyle(Theme.textPrimary).lineLimit(2)
                 if !finding.impact.note.isEmpty {
-                    Text("\(Text("Silersen: ").bold().foregroundStyle(finding.impact.tint))\(Text(finding.impact.note).foregroundStyle(Theme.textSecondary))")
+                    Text("\(Text("Silersen: ").bold().foregroundStyle(finding.impact.tint == Theme.coral ? Theme.coral : Theme.textPrimary))\(Text(finding.impact.note).foregroundStyle(Theme.textSecondary))")
                         .font(.system(size: 12.5)).lineLimit(3)
                 }
                 if let why = finding.verdict.reason {

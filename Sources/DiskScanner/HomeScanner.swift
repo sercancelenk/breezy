@@ -127,6 +127,7 @@ private final class Run: @unchecked Sendable {
                 let bytes = Int64(st.st_blocks) * 512
                 if st.st_nlink > 1, links.updateValue(bytes, forKey: UInt64(st.st_ino)) != nil { continue }
                 own.bytes += bytes
+                if raw[0] == 46, strcmp(raw, FinderView.name) == 0 { own.restBytes += bytes; continue }
                 own.files += 1
                 newest = max(newest, st.st_mtimespec.tv_sec)
                 let inCloud = st.st_flags & UInt32(SF_DATALESS) != 0

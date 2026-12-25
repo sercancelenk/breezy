@@ -8,6 +8,7 @@ enum SidebarFilter: Hashable {
     case folder(UserFolder)
     case large
     case apps
+    case history
 
     var scope: ScanViewModel.Scope? {
         switch self {
@@ -15,7 +16,7 @@ enum SidebarFilter: Hashable {
         case .category(let c): .category(c)
         case .folder(let f): .files(f)
         case .large: .files(nil)
-        case .apps: nil
+        case .apps, .history: nil
         }
     }
 }
@@ -54,6 +55,8 @@ struct SidebarView: View {
                     header("ARAÇLAR")
                     row(title: "Çalışan uygulamalar", symbol: "memorychip", tint: Theme.teal, value: .apps,
                         line: "\(apps.apps.count) uygulama açık")
+                    row(title: "Son temizlikler", symbol: "clock.arrow.circlepath", tint: Theme.green, value: .history,
+                        line: model.history.isEmpty ? "Henüz yok" : "\(model.history.count) temizlik, geri alabilirsin")
                 }
             }
 

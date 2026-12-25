@@ -24,7 +24,7 @@ struct FixedPathsRule: Rule {
             guard size.bytes > 0 else { return nil }
             return Finding(url: url, size: size.bytes, category: category, confidence: e.confidence,
                            reason: e.reason, lastModified: DirectorySizer.modificationDate(of: url), impact: e.impact,
-                           fileCount: size.files)
+                           fileCount: size.files, newest: size.newest)
         }
     }
 }

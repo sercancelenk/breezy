@@ -25,7 +25,7 @@ struct ChildrenRule: Rule {
                             reason: known?.regeneration == .never ? "Önbellek, ama geri gelmeyen veri de tutuyor" : reason,
                             lastModified: DirectorySizer.modificationDate(of: url),
                             impact: known ?? impact,
-                            fileCount: size.files)]
+                            fileCount: size.files, newest: size.newest)]
         }
     }
 }

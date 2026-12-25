@@ -42,7 +42,9 @@ public enum DirectorySizer {
             if n % 512 == 0, Task.isCancelled || cancel?.isSet == true { out.isComplete = false; break }
             switch Int32(ent.pointee.fts_info) {
             case FTS_F:
-                if let s = ent.pointee.fts_statp { out.add(s.pointee, links: &links) }
+                if let s = ent.pointee.fts_statp {
+                    out.add(s.pointee, links: &links, isView: strcmp(FinderView.name, UnsafeRawPointer(ent).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)) == 0)
+                }
             case FTS_DNR, FTS_ERR, FTS_NS:
                 // EDEADLK: içeriği iCloud'da olan klasör; indirmeden okunamaz ve burada yer kaplamaz.
                 if ent.pointee.fts_errno == EDEADLK { out.cloudOnly += 1 } else if ent.pointee.fts_errno != ENOENT { out.unreadable += 1 }
@@ -57,11 +59,17 @@ public enum DirectorySizer {
     }
 }
 
+/// Finder bir klasör açılınca bu dosyayı kendisi yazar; içerik değişikliği sayılmaz, yalnızca boyutu eklenir.
+enum FinderView {
+    static let name = ".DS_Store"
+}
+
 extension SizeResult {
-    mutating func add(_ st: stat, links: inout Set<UInt64>) {
+    mutating func add(_ st: stat, links: inout Set<UInt64>, isView: Bool = false) {
         if st.st_nlink > 1, !links.insert(UInt64(st.st_ino)).inserted { return }
-        files += 1
         bytes += Int64(st.st_blocks) * 512
+        if isView { return }
+        files += 1
         if st.st_flags & UInt32(SF_DATALESS) != 0 { cloudOnly += 1 }
         let modified = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
         if newest.map({ modified > $0 }) ?? true { newest = modified }

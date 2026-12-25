@@ -12,6 +12,7 @@ struct RootView: View {
     @State private var aiPrompt: AIPrompt?
     @State private var aiNotice: String?
     @State private var hasFDA = true
+    @State private var showFailures = false
 
     private var scope: ScanViewModel.Scope { filter.scope ?? .smart }
     private var visible: [Finding] { model.findings(in: scope) }
@@ -31,6 +32,8 @@ struct RootView: View {
                 Theme.canvas.ignoresSafeArea()
                 if filter == .apps {
                     RunningAppsView()
+                } else if filter == .history {
+                    HistoryPage()
                 } else if case .files(let folder) = scope {
                     FilesPage(folder: folder, hasFDA: hasFDA, askAI: askAI) { banners.padding(.horizontal, 24) }
                         .id(folder)
@@ -142,17 +145,38 @@ struct RootView: View {
             }
             if model.phase == .done, let r = model.report {
                 banner(icon: r.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                       tint: r.failures.isEmpty ? Theme.mint : Theme.amber,
-                       text: "\(r.trashed.count) öğe (\(Format.bytes(r.reclaimedBytes))) Çöp Kutusu'na taşındı."
-                            + (r.failures.isEmpty ? "" : " \(r.failures.count) öğe taşınamadı.")
-                            + " Alan, Çöp Kutusu'nu boşaltınca açılır.") {
-                    Button("Çöp Kutusu'nu aç") {
-                        NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
-                    }.buttonStyle(SoftButtonStyle())
+                       tint: r.failures.isEmpty ? Theme.mint : Theme.amber, text: Self.outcome(r)) {
+                    if !r.failures.isEmpty {
+                        Button("Nedenleri gör") { showFailures = true }.buttonStyle(SoftButtonStyle())
+                            .popover(isPresented: $showFailures) { FailureList(failures: r.failures) }
+                    }
+                    if !r.trashed.isEmpty {
+                        Button("Geri al") { filter = .history }.buttonStyle(SoftButtonStyle())
+                        Button("Çöp Kutusu'nu aç") {
+                            NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
+                        }.buttonStyle(SoftButtonStyle())
+                    }
+                }
+            }
+            if let gain = model.gain {
+                banner(icon: "sparkles", tint: Theme.mint, text: Self.text(gain)) {
+                    Button("Tamam") { model.dismissGain() }.buttonStyle(SoftButtonStyle())
                 }
             }
         }
         .padding(.top, 12)
+    }
+
+    private static func outcome(_ r: CleanReport) -> String {
+        let moved = r.trashed.isEmpty ? "Hiçbir öğe taşınmadı."
+            : "\(r.trashed.count) öğe (\(Format.bytes(r.reclaimedBytes))) Çöp Kutusu'nda. Boşaltınca yer açılır."
+        return r.failures.isEmpty ? moved : moved + " \(r.failures.count) öğe yerinde kaldı."
+    }
+
+    static func text(_ g: SpaceGain) -> String {
+        g.after > g.before
+            ? "Çöp Kutusu boşaldı: boş alan \(Format.bytes(g.before)) iken \(Format.bytes(g.after)) oldu."
+            : "Çöp Kutusu boşaldı ama boş alan henüz artmadı; macOS bu alanı bir süre yedek için tutabilir."
     }
 
     private func banner<Trailing: View>(icon: String, tint: Color, text: String,

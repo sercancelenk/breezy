@@ -50,7 +50,7 @@ private struct DemoTree: TreeScanning {
     }
 }
 
-@MainActor func demoModel(_ t: TempDir) throws -> ScanViewModel {
+@MainActor func demoModel(_ t: TempDir, trasher: StubTrasher = StubTrasher()) throws -> ScanViewModel {
     for (rel, mb) in [("Library/Caches/CocoaPods/a.bin", 14), ("Library/Caches/com.bilinmeyen.app/a.bin", 9),
                       ("Library/Caches/JetBrains/IntelliJIdea2026.2/a.bin", 22), ("Library/Logs/app.log", 3),
                       ("Library/Developer/Xcode/DerivedData/p/o.bin", 18), ("Downloads/kurulum.dmg", 6),
@@ -60,8 +60,8 @@ private struct DemoTree: TreeScanning {
     }
     try t.file("Documents/proje/package.json")
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(), scanner: DemoTree(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"),
-                          readDisk: { DiskUsage(total: 494_000_000_000, free: 38_200_000_000, purgeable: 21_400_000_000) })
+                          secrets: InMemorySecretStore(), scanner: DemoTree(), home: t.url, trasher: trasher, http: StubHTTP(json: "{}"),
+                          openApps: { [] }, readDisk: { DiskUsage(total: 494_000_000_000, free: 38_200_000_000, purgeable: 21_400_000_000) })
     m.settings.scanRoots = [t.url.appendingPathComponent("Documents").path]
     return m
 }
@@ -96,4 +96,13 @@ private struct DemoTree: TreeScanning {
     m.files.toggle(try #require(m.files.tree?.node(at: t.url.path + "/Documents/arşiv")))
     m.files.toggle(try #require(m.files.tree?.node(at: t.url.path + "/Documents/breezy")))
     _ = try render(ConfirmSheet(scope: .files(nil)).environment(m), "8-onay", size: CGSize(width: 620, height: 620), dark: false)
+}
+
+@MainActor @Test func historyAndResultRender() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let m = try demoModel(t, trasher: StubTrasher(failing: [t.url.path + "/Library/Logs/app.log"], folder: t.url.appendingPathComponent(".Trash")))
+    await m.refreshDisk(); await m.scan(); await m.clean()
+    let size = CGSize(width: 1180, height: 800)
+    _ = try render(screen(m), "9-sonuc", size: size, dark: false)
+    #expect(try render(screen(m, .history), "10-son-temizlikler", size: size, dark: false).pixelsWide >= 1180)
 }

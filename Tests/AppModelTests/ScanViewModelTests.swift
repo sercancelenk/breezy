@@ -15,7 +15,8 @@ private struct StubRule: Rule {
 }
 
 private func finding(_ t: TempDir, _ name: String, _ size: Int64, _ c: Confidence) -> Finding {
-    Finding(url: t.url.appendingPathComponent("Library/Caches/\(name)"), size: size, category: .cache,
+    _ = try? t.file("Library/Caches/\(name)")          // silme anında öğe yerinde olmalı
+    return Finding(url: t.url.appendingPathComponent("Library/Caches/\(name)"), size: size, category: .cache,
             confidence: c, reason: "r", lastModified: nil)
 }
 

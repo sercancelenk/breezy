@@ -32,6 +32,11 @@ public final class ScanViewModel {
     /// nil = ölçülemedi ya da henüz ölçülmedi; "dolu" anlamına gelmez.
     public private(set) var disk: DiskUsage?
     public private(set) var trash: SizeResult?
+    /// Son temizlikler, yeniden eskiye.
+    public private(set) var history: [Receipt]
+    /// Son temizlikte taşınanlar ve o andaki boş alan; Çöp Kutusu boşaltılınca gerçek kazancı söylemek için.
+    private var awaitingEmpty: (items: [Receipt.Item], free: Int64)?
+    public private(set) var gain: SpaceGain?
     public var settings: SettingsData {
         get { settingsBox.value }
         set { settingsBox.value = newValue }
@@ -47,13 +52,19 @@ public final class ScanViewModel {
     @ObservationIgnored private let trasher: any Trasher
     @ObservationIgnored private let http: any HTTPClient
     @ObservationIgnored private let readDisk: @Sendable () throws -> DiskUsage
+    @ObservationIgnored private let openApps: @Sendable () -> [OpenApp]
+    @ObservationIgnored private let historyStore: CleanHistory
     @ObservationIgnored private var largeCache: (key: LargeKey, nodes: [FolderNode])?
 
     public init(store: SettingsStore, secrets: any SecretStore, engine: RuleEngine = .standard(), scanner: any TreeScanning = HomeScanner(),
                 home: URL, trasher: any Trasher = WorkspaceTrasher(),
                 http: any HTTPClient = URLSessionHTTPClient(),
                 isSynced: @escaping @Sendable (URL) -> Bool = { FileManager.default.isUbiquitousItem(at: $0) },
+                openApps: @escaping @Sendable () -> [OpenApp] = AppInUse.openApps,
                 readDisk: (@Sendable () throws -> DiskUsage)? = nil) {
+        self.openApps = openApps
+        historyStore = CleanHistory(fileURL: store.fileURL.deletingLastPathComponent().appendingPathComponent("history.json"))
+        history = historyStore.load()
         self.readDisk = readDisk ?? { try DiskMonitor.current(at: home) }
         self.store = store; self.secrets = secrets; self.engine = engine
         self.home = home; self.trasher = trasher; self.http = http
@@ -137,6 +148,10 @@ public final class ScanViewModel {
         disk = try? readDisk()
         let url = home.appendingPathComponent(".Trash", isDirectory: true)
         trash = await Task.detached(priority: .utility) { DirectorySizer.measure(url) }.value
+        // Boş alan ancak Çöp Kutusu gerçekten boşalınca karşılaştırılır.
+        if let waiting = awaitingEmpty, let free = disk?.free, !waiting.items.contains(where: \.isInTrash) {
+            gain = SpaceGain(before: waiting.free, after: free)
+        }
     }
 
     public func summary(_ item: MenuItem, now: Date = Date()) -> MenuSummary {
@@ -379,7 +394,7 @@ public final class ScanViewModel {
     }
 
     public func dryRun(scope: Scope = .smart) -> DryRun {
-        Cleaner(gate: gate, trasher: trasher).preview(chosen(scope))
+        Cleaner(gate: gate, trasher: trasher, openApps: openApps).preview(chosen(scope))
     }
 
     private func chosen(_ scope: Scope) -> [Finding] {
@@ -392,15 +407,52 @@ public final class ScanViewModel {
     public func clean(scope: Scope = .smart, includingSynced: Bool = false) async {
         guard phase != .cleaning else { return }
         phase = .cleaning
-        let r = await Cleaner(gate: gate, trasher: trasher).clean(chosen(scope), includingSynced: includingSynced)
+        let r = await Cleaner(gate: gate, trasher: trasher, openApps: openApps).clean(chosen(scope), includingSynced: includingSynced)
         report = r
-        trashLog += r.trashed.map(\.id)
-        findings = Self.without(r.trashed.map { ($0.id, $0.size) }, findings)
+        // Bu arada kaybolmuş öğeler de listelerden düşer.
+        let gone = r.trashed + r.failures.filter(\.isGone).map(\.finding)
+        trashLog += gone.map(\.id)
+        findings = Self.without(gone.map { ($0.id, $0.size) }, findings)
         selected.formIntersection(Set(findings.map(\.id)))
-        files.remove(r.trashed)
+        files.remove(gone)
         phase = .done
         await refreshDisk()
+        guard !r.trashed.isEmpty else { return }
+        history = Array(([r.receipt] + history).prefix(CleanHistory.limit))
+        try? historyStore.save(history)
+        gain = nil
+        let known = r.receipt.items.filter(\.isInTrash)
+        awaitingEmpty = known.isEmpty ? nil : disk.map { (known, $0.free) }
     }
+
+    /// Seçilenler Çöp Kutusu'ndan da silinince hemen açılacak alan; en az bu kadardır.
+    public nonisolated static func reclaimable(_ items: [Finding]) async -> Int64 {
+        await Task.detached(priority: .userInitiated) { items.reduce(0) { $0 + Reclaim.atLeast($1.url) } }.value
+    }
+
+    /// Öğeyi eski yerine koyar; olmazsa nedenini döndürür. Geri konanlar bir sonraki taramada listeye döner.
+    public func restore(_ item: Receipt.Item) async -> String? {
+        do { try Restorer(home: home).restore(item) } catch { return error.localizedDescription }
+        history = history.compactMap { r in
+            var r = r
+            r.items.removeAll { $0.id == item.id }
+            return r.items.isEmpty ? nil : r
+        }
+        try? historyStore.save(history)
+        awaitingEmpty?.items.removeAll { $0.id == item.id }
+        if awaitingEmpty?.items.isEmpty == true { awaitingEmpty = nil }
+        report = nil
+        return nil
+    }
+
+    /// Geri almadan sonra sayılar yeniden ölçülür.
+    public func rescanAfterRestore() async {
+        await refreshDisk()
+        if files.isScanning { files.cancel(); await files.task?.value }
+        startScan()
+    }
+
+    public func dismissGain() { gain = nil; awaitingEmpty = nil }
 
     // MARK: Ayarlar
 
@@ -437,6 +489,12 @@ public final class ScanViewModel {
             return "Bağlantı başarısız: \(error.localizedDescription)"
         }
     }
+}
+
+/// Çöp Kutusu boşaltıldıktan sonraki gerçek fark.
+public struct SpaceGain: Equatable, Sendable {
+    public let before: Int64
+    public let after: Int64
 }
 
 /// Ayarlar tek yerde durur; dosya ağacı silme kuralını her zaman güncel hariç listesiyle kurar.

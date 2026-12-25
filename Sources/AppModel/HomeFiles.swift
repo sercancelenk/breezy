@@ -248,9 +248,14 @@ public final class HomeFiles {
                         reason: node.kind == .file ? "Büyük dosya" : "Büyük klasör", lastModified: node.newest,
                         impact: Impact(regeneration: .never, risk: isAppData ? .high : .medium, note: note,
                                        isGeneric: !isPersonal && !isAppData, userData: isPersonal || isAppData),
-                        fileCount: node.files)
+                        fileCount: node.files, identity: identity(node), newest: node.newest)
         f.blockReason = blockReason(node)
         return f
+    }
+
+    private func identity(_ node: FolderNode) -> FileIdentity? {
+        guard node.inode != 0, let device = FileIdentity(of: home)?.device else { return nil }
+        return FileIdentity(device: device, inode: node.inode)
     }
 
     /// Onaydan önce söylenmesi gerekenler. iCloud sorgusu yavaş olabildiği için yalnızca seçilenlerde yapılır.

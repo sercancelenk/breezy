@@ -8,10 +8,14 @@ struct ConfirmSheet: View {
     @Environment(\.dismiss) private var dismiss
     var scope: ScanViewModel.Scope = .smart
     @State private var acceptsSync = false
+    /// Çöp Kutusu boşalınca hemen açılacak alan; ölçülene kadar nil.
+    @State private var reclaimable: Int64?
+    /// Bir uygulama kapanınca uyarılar yeniden hesaplanır.
+    @State private var closedApps = 0
 
     var body: some View {
         let run = model.dryRun(scope: scope)
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "trash.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 42, height: 42).background(Theme.aurora, in: Circle())
@@ -21,7 +25,7 @@ struct ConfirmSheet: View {
                         .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
                 }
             }
-            Text("Öğeler silinmez, Çöp Kutusu'na taşınır ve oradan geri alınabilir. Alan, Çöp Kutusu'nu boşaltınca açılır.")
+            Text("Öğeler silinmez, Çöp Kutusu'na taşınır ve oradan geri alınabilir. " + space)
                 .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
             let risky = run.allowed.filter(Self.isRisky)
             if !risky.isEmpty {
@@ -61,6 +65,16 @@ struct ConfirmSheet: View {
         .padding(24)
         .frame(width: 620)
         .background(Theme.canvas)
+        .id(closedApps)
+        .task { reclaimable = await ScanViewModel.reclaimable(run.allowed) }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            closedApps += 1
+        }
+    }
+
+    private var space: String {
+        guard let reclaimable else { return "Çöp Kutusu'nu boşaltınca açılacak alan ölçülüyor…" }
+        return "Çöp Kutusu'nu boşaltınca en az \(Format.bytes(reclaimable)) hemen açılır."
     }
 }
 

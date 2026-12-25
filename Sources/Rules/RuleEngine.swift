@@ -66,12 +66,13 @@ public struct RuleEngine: Sendable {
         let gate = gate.excluding(context.excludedPaths)
         let allowed: [Finding] = all.compactMap { f in
             guard categories?.contains(f.category) ?? true else { return nil }
+            var f = f
+            f.identity = FileIdentity(of: f.url)
             guard let denial = gate.denial(for: f.url) else { return f }
             // İçinde korunan bir yer olan öğe listede kalır; kullanıcı neden silinemediğini görür.
             guard denial.isAboutContents else { return nil }
-            var blocked = f
-            blocked.blockReason = denial.message
-            return blocked
+            f.blockReason = denial.message
+            return f
         }
         return Self.dropNested(allowed)
             .sorted { $0.size > $1.size }

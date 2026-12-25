@@ -17,15 +17,16 @@ struct InstallersRule: Rule {
         for case let url as URL in e {
             if Task.isCancelled { break }
             guard Self.extensions.contains(url.pathExtension.lowercased()) else { continue }
-            let size = DirectorySizer.size(of: url)
-            guard size > 0 else { continue }
+            let size = DirectorySizer.measure(url)
+            guard size.bytes > 0 else { continue }
             let mtime = DirectorySizer.modificationDate(of: url)
             let ageDays = context.now.timeIntervalSince(mtime ?? context.now) / 86_400
-            out.append(Finding(url: url, size: size, category: .installers,
+            out.append(Finding(url: url, size: size.bytes, category: .installers,
                                confidence: ageDays > 30 ? .medium : .low,
                                reason: "Kurulum/imaj dosyası; genelde bir kez kullanılır", lastModified: mtime,
                                impact: Impact(regeneration: .manual, risk: .low,
-                                              note: "Kaynağından yeniden indirilebilir; uygulama zaten kurulduysa gerekmez.")))
+                                              note: "Kaynağından yeniden indirilebilir; uygulama zaten kurulduysa gerekmez."),
+                               newest: size.newest))
         }
         return out
     }
