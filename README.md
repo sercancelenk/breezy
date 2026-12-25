@@ -16,13 +16,13 @@ Verilerin bu Mac'ten çıkmaz.
 ![Privacy](https://img.shields.io/badge/telemetry-none-success)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
-[Özellikler](#özellikler) · [Derleme](#derleme-ve-çalıştırma) · [Gizlilik](#gizlilik-ve-güvenlik) · [Mimari](#mimari) · [Tanıtım sayfası](docs/index.html)
+[**İndir**](https://github.com/sercancelenk/breezy/releases/latest) · [Özellikler](#özellikler) · [Kurulum](#kurulum) · [Gizlilik](#gizlilik-ve-güvenlik) · [Mimari](#mimari) · [Tanıtım sayfası](docs/index.html)
 
 <img src="docs/images/overview-dark.webp" alt="Breezy ana ekran" width="900" />
 
 </div>
 
-> 🇬🇧 **English summary:** Breezy is a native, privacy-first macOS cleanup app (SwiftUI, macOS 26). It finds caches, logs, build artifacts, stale Downloads/Documents and large forgotten items; explains what happens if you delete each one; and only ever moves things to the Trash after you approve. It also warns you when your disk fills up and lists the apps using the most memory. It makes no network connections unless you enable the optional AI advisor, which only ever sees redacted paths and sizes. Build from source with `scripts/make-app.sh`.
+> 🇬🇧 **English summary:** Breezy is a native, privacy-first macOS cleanup app (SwiftUI, macOS 26). It finds caches, logs, build artifacts, stale Downloads/Documents and large forgotten items; explains what happens if you delete each one; and only ever moves things to the Trash after you approve. It also warns you when your disk fills up and lists the apps using the most memory. It makes no network connections unless you enable the optional AI advisor, which only ever sees redacted paths and sizes. Download the signed and notarized `.dmg` from [Releases](https://github.com/sercancelenk/breezy/releases/latest), or build from source with `scripts/make-app.sh`.
 
 ---
 
@@ -34,13 +34,14 @@ Verilerin bu Mac'ten çıkmaz.
 5. [Ne taranır? Kurallar](#ne-taranır-kurallar)
 6. [Güven seviyesi ve "silersen ne olur" analizi](#güven-seviyesi-ve-silersen-ne-olur-analizi)
 7. [AI danışmanı ve sağlayıcı ayarı](#ai-danışmanı-ve-sağlayıcı-ayarı)
-8. [Derleme ve çalıştırma](#derleme-ve-çalıştırma)
+8. [Kurulum](#kurulum)
 9. [Tam Disk Erişimi](#tam-disk-erişimi)
-10. [Mimari](#mimari)
-11. [Geliştirme](#geliştirme)
-12. [Sınırlar ve yol haritası](#sınırlar-ve-yol-haritası)
-13. [SSS](#sss)
-14. [Lisans](#lisans)
+10. [Kaynaktan derleme](#kaynaktan-derleme)
+11. [Mimari](#mimari)
+12. [Geliştirme](#geliştirme)
+13. [Sınırlar ve yol haritası](#sınırlar-ve-yol-haritası)
+14. [SSS](#sss)
+15. [Lisans](#lisans)
 
 ---
 
@@ -135,7 +136,25 @@ Kurallar bu bilgiyi deterministik olarak verir; AI yalnızca kuralın bilmediği
 - **Kullanım:** Taramadan sonra **"AI ile iyileştir"** (en büyük 40 belirsiz öğe) veya bir kartta **"AI'a sor"**. Her ikisinde de önce gönderilecek metin gösterilir; cevap aynı pencerede görünür. Profil yoksa/kapalıysa neden olduğu söylenir.
 - Hata olursa kural tabanlı sonuçlar kalır; uygulama AI olmadan tam çalışır.
 
-## Derleme ve çalıştırma
+## Kurulum
+Gereksinim: **macOS 26** (Apple Silicon veya Intel).
+
+1. **[Breezy.dmg](https://github.com/sercancelenk/breezy/releases/latest/download/Breezy.dmg)** dosyasını indirip aç.
+2. Breezy'yi **Applications** klasörüne sürükle ve oradan başlat.
+3. Tam Disk Erişimi ver (aşağıda).
+
+Uygulama Developer ID ile imzalı ve Apple tarafından onaylı (notarized). Dosyayı doğrulamak istersen [sürüm sayfasındaki](https://github.com/sercancelenk/breezy/releases/latest) `Breezy.dmg.sha256` ile: `shasum -a 256 -c Breezy.dmg.sha256`.
+
+**Güncelleme:** Breezy'den çık, yeni `.dmg`'deki uygulamayı Applications'a sürükle ve **Değiştir** de. Ayarların ve izinlerin korunur. Daha önce kaynaktan derlediysen ilk geçişte imza değişir: Tam Disk Erişimi'ni yeniden ver, macOS Anahtar Zinciri izni sorarsa **Her Zaman İzin Ver** de.
+
+Ayarlar: `~/Library/Application Support/CleanerApp/settings.json` (anahtar içermez).
+
+## Tam Disk Erişimi
+`~/Library` altındaki bazı klasörleri okuyabilmek için uygulamaya **Tam Disk Erişimi** ver:
+
+`Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi → +` ile `.app`'i ekle, sonra uygulamayı yeniden aç. Verilmezse uygulama bunu söyler ve taranabilen yerlerle çalışır. İndirilen sürümde izin güncellemelerde kalır. Kaynaktan derlenen ad-hoc imzalı sürümde imza her derlemede değiştiği için izin tekrar istenebilir.
+
+## Kaynaktan derleme
 Gereksinimler: **macOS 26**, **Xcode 26.3** (Swift 6.2).
 
 ```bash
@@ -146,24 +165,15 @@ scripts/make-app.sh     # evrensel (arm64 + x86_64) release derle, build/Breezy.
 open build/Breezy.app
 ```
 
-**Kaynaktan kurulum (Applications klasörüne):**
+**Applications klasörüne koymak için:**
 ```bash
-scripts/make-app.sh
-cp -R build/Breezy.app /Applications/
+ditto build/Breezy.app /Applications/Breezy.app
 open /Applications/Breezy.app
 ```
-İlk açılışta macOS "doğrulanamadı" derse: uygulamaya sağ tıkla → **Aç**. Sonra Tam Disk Erişimi ver (aşağıda).
 
-> Ad-hoc imzalı uygulama yalnızca senin Mac'inde çalışır. Başkalarına dağıtmak için Developer ID ile imzalayıp notarize etmen gerekir: `SIGN_ID="Developer ID Application: …" scripts/make-app.sh` (hardened runtime açık gelir; betik sonunda `notarytool` komutunu yazdırır).
+> Ad-hoc imzalı uygulama yalnızca derlendiği Mac'te çalışır. İmzalı ve onaylı `.dmg` üretimi: [`.github/RELEASING.md`](.github/RELEASING.md).
 
 Yerel ağdaki `http://` sağlayıcılar (Ollama, LM Studio) çalışır; yerel olmayan düz `http://` adresleri macOS (ATS) tarafından engellenir, `https://` kullan.
-
-Ayarlar: `~/Library/Application Support/CleanerApp/settings.json` (anahtar içermez).
-
-## Tam Disk Erişimi
-`~/Library` altındaki bazı klasörleri okuyabilmek için uygulamaya **Tam Disk Erişimi** ver:
-
-`Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi → +` ile `.app`'i ekle, sonra uygulamayı yeniden aç. Verilmezse uygulama bunu söyler ve taranabilen yerlerle çalışır. Ad-hoc imza her yeniden derlemede değiştiği için izin tekrar istenebilir.
 
 ## Mimari
 Swift Package, tek sorumluluklu modüller (strict concurrency):
@@ -200,7 +210,7 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 - Yalnızca **ev dizinini** tarar (harici diskler ve sistem alanı kapsam dışı).
 - Toplu "AI ile iyileştir" tek istekte en büyük 40 belirsiz öğeyi değerlendirir.
 - Hard link'ler boyutta iki kez sayılabilir.
-- Ad-hoc imza: uygulama yalnızca derlendiği Mac'te çalışır; her yeniden derlemede Tam Disk Erişimi tekrar istenebilir.
+- Otomatik güncelleme yok; yeni sürümü Releases sayfasından indirirsin.
 - Uygulama arayüzü şimdilik Türkçe.
 
 **Yol haritası** (öncelik sırasına göre, tamamlanınca işaretlenir)
@@ -225,9 +235,9 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 - [ ] Harici disk ve başka birimleri tarama (isteğe bağlı, açık onayla).
 
 *Dağıtım*
-- [ ] Developer ID imzası ve notarization (`scripts/make-app.sh` hazır, hesap gerekir).
-- [ ] `.dmg` ve Homebrew cask.
-- [ ] GitHub Actions ile derleme ve test (macOS 26 runner gerekir).
+- [x] Developer ID imzası, notarization ve `.dmg`.
+- [x] GitHub Actions ile test ve elle başlatılan yayın.
+- [ ] Homebrew cask.
 - [ ] İngilizce arayüz (yerelleştirme).
 
 ## SSS

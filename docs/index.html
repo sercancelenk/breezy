@@ -323,10 +323,10 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
     <h1>Mac'ini güvenle ferahlat.</h1>
     <p class="lede">Gereksiz dosyaları bulur, silince ne olacağını açıklar ve yalnızca senin onayınla Çöp Kutusu'na taşır. Verilerin bu Mac'ten çıkmaz.</p>
     <div class="hero-actions">
-      <a class="cta" data-cta href="https://github.com/sercancelenk/breezy">GitHub'da görüntüle<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      <a class="link-quiet" href="#kurulum">Kaynaktan nasıl kurulur</a>
+      <a class="cta" data-cta href="https://github.com/sercancelenk/breezy/releases/latest/download/Breezy.dmg">Mac için indir<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      <a class="link-quiet" href="#kurulum">Nasıl kurulur</a>
     </div>
-    <p class="hero-meta">MIT lisanslı · SwiftUI ile yerel uygulama · Telemetri yok</p>
+    <p class="hero-meta">macOS 26 · Apple Silicon ve Intel · Apple onaylı · MIT lisanslı · Telemetri yok</p>
   </div>
 
   <figure class="wrap hero-shot" style="margin-block:0">
@@ -559,28 +559,31 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
     <div class="wrap">
       <div class="head">
         <p class="eyebrow">Kurulum</p>
-        <h2 id="install-h">Kaynaktan derle ve kullan.</h2>
-        <p class="lede">Hazır bir indirme yok. Uygulamayı kendi Mac'inde derlersin, ad-hoc imzalı paket yalnızca o Mac'te çalışır.</p>
+        <h2 id="install-h">İndir, sürükle, kullan.</h2>
+        <p class="lede">Breezy, Developer ID ile imzalı ve Apple onaylı bir disk imajı olarak gelir.</p>
       </div>
       <div class="install-grid">
         <div>
           <ol class="install-steps">
             <li>
-              <h3>Gereksinimler</h3>
-              <p>macOS 26 ve Xcode 26.3 (Swift 6.2).</p>
+              <h3>İndir</h3>
+              <p><a href="https://github.com/sercancelenk/breezy/releases/latest/download/Breezy.dmg">Breezy.dmg</a> dosyasını indirip aç. macOS 26 gerekir.</p>
             </li>
             <li>
-              <h3>Derle ve Uygulamalar'a kopyala</h3>
+              <h3>Applications'a sürükle</h3>
+              <p>Breezy'yi penceredeki Applications klasörüne bırak ve oradan başlat.</p>
+            </li>
+            <li>
+              <h3>Tam Disk Erişimi ver</h3>
+              <p>Sistem Ayarları, Gizlilik ve Güvenlik, Tam Disk Erişimi altından Breezy'ye izin ver ve uygulamayı yeniden aç. Verilmezse Breezy bunu söyler ve taranabilen yerlerle çalışır.</p>
+            </li>
+            <li>
+              <h3>Kaynaktan derlemek istersen</h3>
+              <p>Xcode 26.3 (Swift 6.2) gerekir. Bu paket yalnızca derlendiği Mac'te çalışır.</p>
 <pre><code><span class="p">$ </span>git clone https://github.com/sercancelenk/breezy.git
 <span class="p">$ </span>cd breezy
 <span class="p">$ </span>scripts/make-app.sh
-<span class="p">$ </span>cp -R build/Breezy.app /Applications/
-<span class="p">$ </span>open /Applications/Breezy.app</code></pre>
-              <p>Testleri çalıştırmak istersen <code>swift test -q</code>.</p>
-            </li>
-            <li>
-              <h3>İlk açılış</h3>
-              <p>macOS "doğrulanamadı" derse uygulamaya sağ tıkla ve Aç'ı seç. Sonra Sistem Ayarları, Gizlilik ve Güvenlik, Tam Disk Erişimi altından uygulamayı ekle ve yeniden aç. Verilmezse Breezy bunu söyler ve taranabilen yerlerle çalışır.</p>
+<span class="p">$ </span>open build/Breezy.app</code></pre>
             </li>
           </ol>
           <div class="install-cta">
