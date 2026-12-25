@@ -36,7 +36,7 @@ jobs:
         run: scripts/release-preflight.sh
         env:
           GH_TOKEN: ${{ github.token }}
-          TEST_WORKFLOW: tests.yml
+          TEST_WORKFLOW: test.yml
       - name: Gizli değerler tanımlı mı
         env:
           CSC_LINK: ${{ secrets.CSC_LINK != '' }}
@@ -60,8 +60,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,7 +91,8 @@ jobs:
           echo "SIGN_ID=$sign_id" >> "$GITHUB_ENV"
 
       - name: Uygulamayı derle ve imzala
-        run: scripts/make-app.sh
+        # Xcode, test.yml ile aynı: imajın varsayılanı.
+        run: swift --version && scripts/make-app.sh
         env:
           BUILD: ${{ github.run_number }}
 

@@ -3,7 +3,7 @@
 Yayın yalnızca elle başlar ve her zaman bir **taslak** üretir. Herkese açılması ayrı, bilinçli bir adımdır.
 
 1. `.github/release-notes/<sürüm>.md` dosyasını yaz ve değişikliği `main`'e al.
-2. `tests.yml` bu içerik için yeşil olmalı. Test edilen dal `main`'e aynı içerikle girdiyse yeniden koşmaz.
+2. `test.yml` bu içerik için yeşil olmalı. Test edilen dal `main`'e aynı içerikle girdiyse yeniden koşmaz.
 3. **Actions → Release → Run workflow**: dal `main`, sürüm örn. `1.0.0`.
 4. **Releases** sayfasındaki taslaktan `Breezy.dmg` dosyasını indir ve Mac'inde dene.
 5. Sorun yoksa taslakta **Publish release**. `v<sürüm>` etiketi o anda oluşur. Sorun varsa düzeltip aynı sürümle 3. adımı yinele, taslak yenisiyle değişir.
