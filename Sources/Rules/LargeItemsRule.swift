@@ -78,6 +78,7 @@ struct LargeItemsRule: Rule {
                 let name = (path as NSString).lastPathComponent
                 if Self.skipNames.contains(name) { fts_set(fts, ent, FTS_SKIP); continue }
                 if (path as NSString).deletingLastPathComponent == backups
+                    || FilePackage.isGitStore(URL(fileURLWithPath: path, isDirectory: true))
                     || FilePackage.isPackage(URL(fileURLWithPath: path, isDirectory: true)) {
                     fts_set(fts, ent, FTS_SKIP)
                     let size = DirectorySizer.size(of: URL(fileURLWithPath: path), cancel: cancel)

@@ -65,7 +65,7 @@ public struct RuleEngine: Sendable {
             for await r in group { acc += r }
             return acc
         }
-        var seen = Set<PathKey>()
+        var seen = Set<DiskItemKey>()
         let gate = gate.excluding(context.excludedPaths)
         let allowed: [Finding] = all.compactMap { f in
             guard categories?.contains(f.category) ?? true else { return nil }
@@ -78,7 +78,7 @@ public struct RuleEngine: Sendable {
         }
         return Self.dropNested(Self.reconcileLarge(allowed, threshold: context.largeThreshold))
             .sorted { $0.size > $1.size }
-            .filter { seen.insert(PathKey($0.url)).inserted }
+            .filter { seen.insert(DiskItemKey($0.url)).inserted }
     }
 
     /// Başka bir bulgunun içinde kalan bulgular düşer; aksi halde aynı bayt iki kez sayılır.

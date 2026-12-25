@@ -54,19 +54,29 @@ public struct SettingsData: Codable, Sendable, Equatable {
         return SettingsData(scanRoots: roots)
     }
 
-    /// Bozuk dosyadan okunabilen alanları kurtarır; hariç listesi başka bir alanın hatası yüzünden kaybolmaz.
-    static func salvage(from data: Data, home: URL) -> SettingsData {
+    /// Bozuk dosyadan okunabilen alanları kurtarır. `exclusionsIntact` yalnızca hariç listesi eksiksiz okunduysa doğrudur.
+    static func salvage(from data: Data, home: URL) -> (settings: SettingsData, exclusionsIntact: Bool) {
         var out = defaults(home: home)
-        guard let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return out }
-        if let v = raw["scanRoots"] as? [String] { out.scanRoots = v }
-        if let v = raw["excludedPaths"] as? [String] { out.excludedPaths = v }
-        if let v = raw["largeItemThresholdMB"] as? Int { out.largeItemThresholdMB = v }
-        if let v = (raw["appearance"] as? String).flatMap(AppearanceMode.init(rawValue:)) { out.appearance = v }
-        let profiles = (raw["profiles"] as? [Any] ?? []).compactMap { p in
-            (try? JSONSerialization.data(withJSONObject: p)).flatMap { try? JSONDecoder().decode(ProviderProfile.self, from: $0) }
+        guard let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return (out, false) }
+        func strings(_ key: String) -> (values: [String], intact: Bool)? {
+            guard let list = raw[key] as? [Any] else { return raw[key] == nil ? ([], true) : nil }
+            let values = list.compactMap { $0 as? String }
+            return (values, values.count == list.count)
         }
-        out.profiles = profiles
-        return out
+        if raw["scanRoots"] != nil, let roots = strings("scanRoots") { out.scanRoots = roots.values }
+        let excluded = strings("excludedPaths")
+        out.excludedPaths = excluded?.values ?? []
+        if let v = raw["largeItemThresholdMB"] as? Int { out.largeItemThresholdMB = v }
+        if let v = raw["aiEnabled"] as? Bool { out.aiEnabled = v }
+        if let v = (raw["appearance"] as? String).flatMap(AppearanceMode.init(rawValue:)) { out.appearance = v }
+        out.profiles = (raw["profiles"] as? [Any] ?? []).compactMap { p in
+            guard let object = p as? [String: Any], let json = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+            return try? JSONDecoder().decode(ProviderProfile.self, from: json)
+        }
+        let active = (raw["activeProfileID"] as? String).flatMap(UUID.init(uuidString:))
+        out.activeProfileID = out.profiles.contains { $0.id == active } ? active : nil
+        if out.activeProfileID == nil { out.aiEnabled = false }
+        return (out, excluded?.intact ?? false)
     }
 }
 
@@ -80,16 +90,25 @@ public struct SettingsStore: Sendable {
         return SettingsStore(fileURL: base.appendingPathComponent("CleanerApp/settings.json"))
     }
 
+    public struct Damage: Sendable, Equatable {
+        /// nil = yedek alınamadı; kullanıcı onaylamadan eski dosyanın üzerine yazılmamalı.
+        public let backup: URL?
+        public let exclusionsIntact: Bool
+    }
+
     public func load(home: URL) -> SettingsData { loadReportingDamage(home: home).settings }
 
-    /// Dosya okunamazsa yedeğini alır, kurtarılabileni döndürür ve yedeğin yerini bildirir.
-    public func loadReportingDamage(home: URL) -> (settings: SettingsData, damagedCopy: URL?) {
-        guard let data = try? Data(contentsOf: fileURL) else { return (.defaults(home: home), nil) }
+    /// Dosya okunamazsa yedeğini alır, kurtarılabileni döndürür ve hasarı bildirir.
+    public func loadReportingDamage(home: URL) -> (settings: SettingsData, damage: Damage?) {
+        guard let data = try? Data(contentsOf: fileURL) else {
+            let exists = FileManager.default.fileExists(atPath: fileURL.path)
+            return (.defaults(home: home), exists ? Damage(backup: nil, exclusionsIntact: false) : nil)
+        }
         if let decoded = try? JSONDecoder().decode(SettingsData.self, from: data) { return (decoded, nil) }
-        let stamp = Int(Date().timeIntervalSince1970)
-        let copy = fileURL.deletingPathExtension().appendingPathExtension("bozuk-\(stamp).json")
-        try? data.write(to: copy, options: .withoutOverwriting)
-        return (.salvage(from: data, home: home), copy)
+        let copy = fileURL.deletingPathExtension().appendingPathExtension("bozuk-\(UUID().uuidString.prefix(8)).json")
+        let saved = (try? data.write(to: copy, options: .withoutOverwriting)) != nil
+        let rescued = SettingsData.salvage(from: data, home: home)
+        return (rescued.settings, Damage(backup: saved ? copy : nil, exclusionsIntact: rescued.exclusionsIntact))
     }
 
     public func save(_ settings: SettingsData) throws {

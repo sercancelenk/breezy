@@ -31,3 +31,14 @@ private func finding(_ url: URL, _ size: Int64) -> Finding {
     #expect(report.failures.first { $0.finding.id == b.id }?.message == "izin reddedildi")
     #expect(await stub.trashed == [a.url, c.url])   // /usr/lib'e dokunulmadı
 }
+
+/// Son kontrol taramaya güvenmez: içinde hariç yer olan öğe silme anında da reddedilir.
+@Test func cleanerItselfRefusesParentsOfExcludedFolders() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let parent = finding(t.url.appendingPathComponent("Library/Caches/a"), 10)
+    let gate = SafetyGate(home: t.url, excludedPaths: [parent.url.appendingPathComponent("keep").path])
+    let stub = StubTrasher()
+    let report = await Cleaner(gate: gate, trasher: stub).clean([parent])
+    #expect(report.trashed.isEmpty && report.failures.first?.message.contains("keep") == true)
+    #expect(await stub.trashed.isEmpty)
+}

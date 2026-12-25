@@ -29,8 +29,8 @@ public final class ScanViewModel {
     /// Çöp Kutusu'na taşınan öğe kimlikleri; süren taramaların bayat sonuçlarını süzmek için.
     private var trashLog: [String] = []
     public var settings: SettingsData
-    /// Ayar dosyası kurtarıldıysa kullanıcıya gösterilecek açıklama.
-    public var settingsNotice: String?
+    /// Ayar dosyası bozuk bulunduysa; kullanıcı onaylayana kadar hiçbir öğe önerilmez.
+    public private(set) var damage: SettingsStore.Damage?
 
     @ObservationIgnored private let store: SettingsStore
     @ObservationIgnored private let secrets: any SecretStore
@@ -47,10 +47,8 @@ public final class ScanViewModel {
         self.home = home; self.trasher = trasher; self.http = http
         let loaded = store.loadReportingDamage(home: home)
         self.settings = loaded.settings
-        if let copy = loaded.damagedCopy {
-            settingsNotice = "Ayar dosyan bozulmuştu. Okunabilen ayarları kurtardık ve eskisini \(copy.lastPathComponent) adıyla sakladık. Hariç tuttuğun yolları kontrol et."
-            try? store.save(loaded.settings)
-        }
+        damage = loaded.damage
+        if damage?.backup != nil { try? store.save(loaded.settings) }
     }
 
     public static func live() -> ScanViewModel {
@@ -96,13 +94,27 @@ public final class ScanViewModel {
 
     // MARK: Seçim
 
-    private static func recommended(_ items: [Finding]) -> Set<String> {
-        Set(items.filter { $0.verdict == .recommended }.map(\.id))
+    public var settingsNotice: String? {
+        guard let damage else { return nil }
+        let copy = damage.backup.map { " Eskisini \($0.lastPathComponent) adıyla sakladık." } ?? " Eskisinin yedeği alınamadı."
+        return damage.exclusionsIntact
+            ? "Ayar dosyan bozulmuştu, okunabilen ayarları kurtardık.\(copy) Hariç tuttuğun yollar korundu."
+            : "Ayar dosyan bozulmuştu ve hariç tuttuğun yolların tamamı okunamadı.\(copy) Ayarlar → Tarama'dan listeyi kontrol et; onaylayana kadar hiçbir öğe seçili gelmez."
+    }
+
+    public func acknowledgeSettingsNotice() {
+        damage = nil
+        saveSettings()
+    }
+
+    private func recommended(_ items: [Finding]) -> Set<String> {
+        if let damage, !damage.exclusionsIntact { return [] }
+        return Set(items.filter { $0.verdict == .recommended }.map(\.id))
     }
 
     /// "Güvenli olanları seç": yalnızca önerilenler; büyük öğelerdeki seçim korunur.
     public func selectRecommended() {
-        selected = Self.recommended(smartFindings).union(selectedLargeFindings.map(\.id))
+        selected = recommended(smartFindings).union(selectedLargeFindings.map(\.id))
     }
 
     /// Korunan öğe seçilemez.
@@ -124,7 +136,7 @@ public final class ScanViewModel {
     // MARK: Akış
 
     public func startScan() {
-        guard phase != .scanning else { return }
+        guard phase != .scanning, phase != .cleaning else { return }
         phase = .scanning
         scanTask = Task { await scan() }
     }
@@ -144,7 +156,7 @@ public final class ScanViewModel {
         let keptLarge = findings.filter { $0.category == .large }
         findings = RuleEngine.reconcileLarge(result + keptLarge, threshold: largeThresholdBytes)
             .sorted { $0.size > $1.size }
-        selected = Self.recommended(result)
+        selected = recommended(result)
         phase = .ready
     }
 
@@ -158,9 +170,9 @@ public final class ScanViewModel {
     /// Ev klasörü içindeki kökler; aynı klasör farklı yazımlarla eklenmişse bir kez.
     private func scanRoots() -> [URL] {
         let homeKey = PathKey(home)
-        var seen = Set<PathKey>()
+        var seen = Set<DiskItemKey>()
         return settings.scanRoots.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
-            .filter { let key = PathKey($0); return key.isInside(homeKey) && seen.insert(key).inserted }
+            .filter { PathKey($0).isInside(homeKey) && seen.insert(DiskItemKey($0)).inserted }
     }
 
     private func withoutTrashed(_ items: [Finding], since mark: Int) -> [Finding] {
@@ -199,7 +211,7 @@ public final class ScanViewModel {
         let others = findings.filter { $0.category != c }
         findings = RuleEngine.reconcileLarge(others + result, threshold: largeThresholdBytes).sorted { $0.size > $1.size }
         selected.subtract(old)
-        selected.formUnion(Self.recommended(result))
+        selected.formUnion(recommended(result))
         selected.formIntersection(Set(findings.map(\.id)))
         if phase == .idle { phase = .ready }
     }
@@ -284,7 +296,11 @@ public final class ScanViewModel {
 
     // MARK: Ayarlar
 
-    public func saveSettings() { try? store.save(settings) }
+    /// Yedeği alınamamış bozuk dosyanın üzerine onaysız yazılmaz.
+    public func saveSettings() {
+        if let damage, damage.backup == nil { return }
+        try? store.save(settings)
+    }
 
     public func apiKey(for id: UUID) -> String { secrets.secret(for: id) ?? "" }
 

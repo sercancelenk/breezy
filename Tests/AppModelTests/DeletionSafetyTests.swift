@@ -108,9 +108,29 @@ import Cleaning
     #expect(m.selected.isEmpty)
 }
 
-@MainActor @Test func damagedSettingsAreReportedToTheUser() throws {
+/// Hariç listesi okunamadıysa kullanıcı onaylayana kadar hiçbir şey önerilmez.
+@MainActor @Test func nothingIsRecommendedWhileTheExclusionListIsUnknown() async throws {
     let t = try TempDir(); defer { t.remove() }
-    try Data(#"{"excludedPaths":["/keep"],"appearance":"mor"}"#.utf8).write(to: t.url.appendingPathComponent("s.json"))
-    let m = model(t, excluded: [])
+    try t.file("Library/Caches/CocoaPods/x.bin", bytes: 10_000)
+    try Data(#"{"excludedPaths":["/ke"#.utf8).write(to: t.url.appendingPathComponent("s.json"))
+    let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
+                          secrets: InMemorySecretStore(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"))
     #expect(m.settingsNotice?.contains("bozuk") == true)
+    await m.scan()
+    #expect(m.findings.count == 1 && m.selected.isEmpty)
+    m.acknowledgeSettingsNotice()
+    m.selectRecommended()
+    #expect(m.settingsNotice == nil && m.selected.count == 1)
+}
+
+@MainActor @Test func exclusionInsideAnAlreadySelectedItemIsRespected() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let keep = try t.file("Library/Caches/CocoaPods/keep/x.bin", bytes: 10_000).deletingLastPathComponent()
+    let trash = StubTrasher()
+    let m = model(t, trasher: trash)
+    await m.scan()
+    #expect(m.selected.count == 1)
+    m.settings.excludedPaths = [keep.path]
+    await m.clean()
+    #expect(await trash.trashed.isEmpty && m.report?.failures.count == 1)
 }

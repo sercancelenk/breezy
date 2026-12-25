@@ -8,7 +8,7 @@ let package = Package(
     targets: [
         .target(name: "CleanerCore"),
         .target(name: "DiskScanner", dependencies: ["CleanerCore"]),
-        .testTarget(name: "DiskScannerTests", dependencies: ["DiskScanner", "TestSupport"]),
+        .testTarget(name: "DiskScannerTests", dependencies: ["DiskScanner", "Safety", "TestSupport"]),
         .target(name: "Safety", dependencies: ["CleanerCore"]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety", "TestSupport"]),
         .target(name: "Rules", dependencies: ["CleanerCore", "DiskScanner", "Safety"]),

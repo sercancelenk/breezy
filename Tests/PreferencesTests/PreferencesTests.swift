@@ -84,3 +84,29 @@ import TestSupport
     #expect(backups.count == 1)
     #expect(try backups.first.map { try String(contentsOf: t.url.appendingPathComponent($0), encoding: .utf8) } == raw)
 }
+
+/// Hiçbir hasar uygulamayı çökertmez; hariç listesinin eksik kaldığı bilinir ve dosya yedeklenir.
+@Test(arguments: [
+    (#"{"profiles":[null],"excludedPaths":["/keep"]}"#, ["/keep"], true),
+    (#"{"profiles":["x",1],"excludedPaths":["/keep",null]}"#, ["/keep"], false),
+    (#"{"excludedPaths":"/keep","appearance":1}"#, [], false),
+    (#"{"excludedPaths":["/ke"#, [], false),
+    ("[]", [], false),
+])
+func everyKindOfDamageIsReportedHonestly(raw: String, excluded: [String], intact: Bool) throws {
+    let t = try TempDir(); defer { t.remove() }
+    let file = t.url.appendingPathComponent("s.json")
+    try Data(raw.utf8).write(to: file)
+    let out = SettingsStore(fileURL: file).loadReportingDamage(home: t.url)
+    #expect(out.settings.excludedPaths == excluded)
+    let damage = try #require(out.damage)
+    #expect(damage.exclusionsIntact == intact)
+    #expect(try Data(contentsOf: try #require(damage.backup)) == Data(raw.utf8))
+}
+
+@Test func unreadableSettingsFileIsDamageNotAFreshStart() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let file = try t.dir("s.json")   // dosya yerine klasör: okunamaz
+    let out = SettingsStore(fileURL: file).loadReportingDamage(home: t.url)
+    #expect(out.damage == .init(backup: nil, exclusionsIntact: false))
+}

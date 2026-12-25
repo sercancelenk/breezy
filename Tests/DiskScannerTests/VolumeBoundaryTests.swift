@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import TestSupport
+import Safety
 @testable import DiskScanner
 
 private func hdiutil(_ args: [String]) throws -> Int32 {
@@ -22,4 +23,5 @@ private func hdiutil(_ args: [String]) throws -> Int32 {
     try Data(count: 1_000_000).write(to: mount.appendingPathComponent("other.bin"))
     try t.file("d/mine.bin", bytes: 20_000)
     #expect(DirectorySizer.size(of: t.url.appendingPathComponent("d")) < 500_000)
+    #expect(SafetyGate(home: t.url).denial(for: mount.appendingPathComponent("other.bin")) == .otherVolume)
 }

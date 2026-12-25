@@ -54,3 +54,54 @@ import TestSupport
         #expect(gate.isAllowed(t.url.appendingPathComponent(p)), "\(p)")
     }
 }
+
+/// Notlar ve sohbetler gibi uygulama verileri: Apple'ınki hiç, diğerleri yalnızca bütün olarak.
+@Test func appDataIsNeverDeletedInPieces() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let gate = SafetyGate(home: t.url)
+    func denial(_ p: String) -> SafetyGate.Denial? { gate.denial(for: t.url.appendingPathComponent(p)) }
+    #expect(denial("Library/Group Containers/group.com.apple.notes") == .protected)
+    #expect(denial("Library/Containers/com.apple.Stickies/Data") == .protected)
+    #expect(denial("Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite") == .insideAppData)
+    #expect(denial("Library/Application Support/Signal/attachments.noindex") == .insideAppData)
+    #expect(denial("Library/Application Support/Signal") == nil)
+}
+
+@Test func protectionIgnoresLetterCaseAndUnicodeForm() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let kept = try t.dir("Özel Klasör")
+    let gate = SafetyGate(home: t.url, excludedPaths: [kept.path.decomposedStringWithCanonicalMapping])
+    #expect(gate.denial(for: t.url.appendingPathComponent("documents")) == .protectedRoot)
+    #expect(gate.denial(for: t.url.appendingPathComponent("LIBRARY/keychains/x")) == .protected)
+    #expect(gate.denial(for: t.url.appendingPathComponent("özel klasör/a".precomposedStringWithCanonicalMapping)) == .excluded)
+}
+
+@Test func exclusionsReachedThroughSymlinksCount() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("real/keep/x.bin")
+    try FileManager.default.createSymbolicLink(at: t.url.appendingPathComponent("alias"),
+                                               withDestinationURL: t.url.appendingPathComponent("real"))
+    let gate = SafetyGate(home: t.url, excludedPaths: [t.url.appendingPathComponent("alias/keep").path])
+    #expect(gate.denial(for: t.url.appendingPathComponent("real")) == .containsExcluded("keep"))
+    // Korunan yerdeki bağlantı, hedefi serbest olsa da taşınmaz.
+    try t.dir(".ssh")
+    let link = t.url.appendingPathComponent(".ssh/link")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: t.url.appendingPathComponent("real"))
+    #expect(gate.denial(for: link) == .protected)
+}
+
+@Test func bareRepositoriesAreOneWhole() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("repos/ayna.git/HEAD"); try t.dir("repos/ayna.git/refs")
+    try t.file("repos/ayna.git/objects/pack/p.pack")
+    let gate = SafetyGate(home: t.url)
+    #expect(gate.denial(for: t.url.appendingPathComponent("repos/ayna.git/objects/pack/p.pack")) == .repositoryHistory)
+    #expect(gate.denial(for: t.url.appendingPathComponent("repos/ayna.git")) == nil)
+}
+
+@Test func addingExclusionsKeepsTheOldOnes() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let a = t.url.appendingPathComponent("a"), b = t.url.appendingPathComponent("b")
+    let gate = SafetyGate(home: t.url, excludedPaths: [a.path]).excluding([b.path])
+    #expect(gate.denial(for: a) == .excluded && gate.denial(for: b) == .excluded)
+}

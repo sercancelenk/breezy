@@ -140,7 +140,7 @@ struct RootView: View {
         VStack(spacing: 6) {
             if let notice = model.settingsNotice {
                 banner(icon: "gearshape.fill", tint: Theme.amber, text: notice) {
-                    Button("Tamam") { model.settingsNotice = nil }.buttonStyle(SoftButtonStyle())
+                    Button("Tamam") { model.acknowledgeSettingsNotice() }.buttonStyle(SoftButtonStyle())
                 }
             }
             if !hasFDA {

@@ -21,6 +21,12 @@ public struct PathKey: Hashable, Sendable {
         components = Self.fold(head) + tail.map(Self.foldName)
     }
 
+    /// Öğenin kendi yeri: son parça bir bağlantıysa takip edilmez.
+    public init(placeOf url: URL) {
+        let url = url.standardizedFileURL
+        components = PathKey(url.deletingLastPathComponent()).components + [Self.foldName(url.lastPathComponent)]
+    }
+
     public init(path: String) { self.init(URL(fileURLWithPath: path)) }
 
     /// Kendisi ya da altında mı?
@@ -47,5 +53,21 @@ public struct FileIdentity: Hashable, Sendable, Codable {
         var st = stat()
         guard lstat(url.path, &st) == 0 else { return nil }
         self.init(device: Int64(st.st_dev), inode: UInt64(st.st_ino))
+    }
+}
+
+/// Tekrarları ayıklamak için: klasörler diskteki kimliğiyle, dosyalar yoluyla eşleşir.
+/// Harf duyarlı diskte `Projects` ve `projects` böylece ayrı kalır.
+public enum DiskItemKey: Hashable, Sendable {
+    case directory(FileIdentity)
+    case path(PathKey)
+
+    public init(_ url: URL) {
+        var st = stat()
+        if stat(url.path, &st) == 0, st.st_mode & S_IFMT == S_IFDIR {
+            self = .directory(FileIdentity(device: Int64(st.st_dev), inode: UInt64(st.st_ino)))
+        } else {
+            self = .path(PathKey(url))
+        }
     }
 }
