@@ -90,6 +90,8 @@ import Cleaning
     #expect(f.isBlocked && f.verdict.reason?.contains("keep") == true)
     m.toggle(f)
     #expect(m.selected.isEmpty && m.totalBytes == 0)
+    let row = m.summary(.category(.cache))
+    #expect(row.count == 0 && row.bytes == 0 && row.state == .found)      // korunan öğe var: "Temiz" denmez, sayılmaz da
 }
 
 /// AI güveni yükseltse bile kişisel olabilecek bir .dmg toplu seçime giremez.

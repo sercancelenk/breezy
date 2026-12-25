@@ -316,6 +316,30 @@ private struct SlowTree: TreeScanning {
     #expect(await trash.trashed.isEmpty)
 }
 
+/// "En az X hemen açılır" yalnızca taşınacakları anlatır; liste değişince eski sayı kullanılmaz.
+@MainActor @Test func reclaimEstimateCoversOnlyWhatWillMove() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Movies/kalir.mov", bytes: 3_000_000); try t.file("Movies/gider.mov", bytes: 1_000_000)
+    let m = model(t, synced: { $0.lastPathComponent == "kalir.mov" })
+    await m.files.scan()
+    for name in ["kalir", "gider"] { m.files.toggle(try node(m, t, "Movies/\(name).mov")) }
+    let run = m.dryRun(m.chosen(in: .files(nil)))
+    let some = run.movable(includingSynced: false), all = run.movable(includingSynced: true)
+    #expect(some.count == 1 && all.count == 2)
+    let first = try #require(await ScanViewModel.reclaimable(some)), second = try #require(await ScanViewModel.reclaimable(all))
+    #expect((1_000_000..<2_000_000).contains(try #require(first.bytes(for: some))) && first.bytes(for: all) == nil)
+    #expect(try #require(second.bytes(for: all)) >= 4_000_000 && second.bytes(for: some) == nil)
+}
+
+@MainActor @Test func cancelledReclaimMeasurementGivesNoNumber() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let url = try t.file("a.bin", bytes: 1_000)
+    let f = Finding(url: url, size: 1_000, category: .cache, confidence: .high, reason: "r", lastModified: nil)
+    let task = Task { @MainActor in await ScanViewModel.reclaimable([f]) }
+    task.cancel()
+    #expect(await task.value == nil)
+}
+
 /// AI büyük öğeler hakkında yorum yapabilir ama seçim yapamaz.
 @MainActor @Test func aiCommentsOnFilesWithoutSelecting() async throws {
     let t = try TempDir(); defer { t.remove() }

@@ -76,14 +76,15 @@ struct DiskHero<Actions: View>: View {
             }
             .frame(height: 14)
             .clipShape(Capsule())
-            HStack(spacing: 16) {
+            // Dar pencerede adlar kısalmaz, sığmayan parça alt satıra iner.
+            FlowLayout(spacing: 16, lineSpacing: 6) {
                 ForEach(parts) { p in
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 3).fill(p.color).frame(width: 10, height: 10)
                         Text(p.id).fontWeight(.semibold)
                         Text(Format.bytes(p.bytes)).monospacedDigit().opacity(0.8)
                     }
-                    .font(.system(size: 11.5)).foregroundStyle(.white).lineLimit(1)
+                    .font(.system(size: 11.5)).foregroundStyle(.white).lineLimit(1).fixedSize()
                 }
             }
         }

@@ -10,11 +10,20 @@ import DiskScanner
 
 /// Ekranlar gerçek verilerle (geçici klasör) çizilir. BREEZY_SNAPSHOTS verilirse PNG olarak da yazılır.
 @MainActor func render(_ view: some View, _ name: String, size: CGSize, dark: Bool) throws -> NSBitmapImageRep {
+    try capture(window(view, size: size, dark: dark), name)
+}
+
+@MainActor private func window(_ view: some View, size: CGSize, dark: Bool) -> NSWindow {
     let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
     host.frame = CGRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     window.contentView = host
+    return window
+}
+
+@MainActor private func capture(_ window: NSWindow, _ name: String) throws -> NSBitmapImageRep {
+    let host = try #require(window.contentView)
     host.layoutSubtreeIfNeeded()
     RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -50,7 +59,7 @@ private struct DemoTree: TreeScanning {
     }
 }
 
-@MainActor func demoModel(_ t: TempDir, trasher: StubTrasher = StubTrasher()) throws -> ScanViewModel {
+@MainActor func demoModel(_ t: TempDir, trasher: StubTrasher = StubTrasher(), synced: @escaping @Sendable (URL) -> Bool = { _ in false }) throws -> ScanViewModel {
     for (rel, mb) in [("Library/Caches/CocoaPods/a.bin", 14), ("Library/Caches/com.bilinmeyen.app/a.bin", 9),
                       ("Library/Caches/JetBrains/IntelliJIdea2026.2/a.bin", 22), ("Library/Logs/app.log", 3),
                       ("Library/Developer/Xcode/DerivedData/p/o.bin", 18), ("Downloads/kurulum.dmg", 6),
@@ -61,7 +70,7 @@ private struct DemoTree: TreeScanning {
     try t.file("Documents/proje/package.json")
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
                           secrets: InMemorySecretStore(), scanner: DemoTree(), home: t.url, trasher: trasher, http: StubHTTP(json: "{}"),
-                          openApps: { [] }, readDisk: { DiskUsage(total: 494_000_000_000, free: 38_200_000_000, purgeable: 21_400_000_000) })
+                          isSynced: synced, openApps: { [] }, readDisk: { DiskUsage(total: 494_000_000_000, free: 38_200_000_000, purgeable: 21_400_000_000) })
     m.settings.scanRoots = [t.url.appendingPathComponent("Documents").path]
     return m
 }
@@ -105,4 +114,27 @@ private struct DemoTree: TreeScanning {
     let size = CGSize(width: 1180, height: 800)
     _ = try render(screen(m), "9-sonuc", size: size, dark: false)
     #expect(try render(screen(m, .history), "10-son-temizlikler", size: size, dark: false).pixelsWide >= 1180)
+}
+
+/// En küçük pencerede (1040×740) disk çubuğunun adları kısalmaz: altındaki satır büyür.
+@MainActor @Test func diskLegendWrapsInTheSmallestWindow() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let m = try demoModel(t)
+    await m.refreshDisk(); await m.scan(); await m.files.scan()
+    _ = try render(screen(m), "11-en-dar-pencere", size: CGSize(width: 1040, height: 740), dark: false)
+    func height(_ width: CGFloat) -> CGFloat {
+        NSHostingController(rootView: DiskHero { EmptyView() }.environment(m)).sizeThatFits(in: CGSize(width: width, height: 2_000)).height
+    }
+    #expect(height(696) > height(1_300))
+}
+
+/// iCloud onayı verilmemiş öğe ne sayıda ne de açılacak alanda yer alır (CocoaPods 14 MB kalır, DerivedData ve loglar gider).
+@MainActor @Test func confirmationShowsSpaceForMovingItemsOnly() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let m = try demoModel(t, synced: { $0.lastPathComponent == "CocoaPods" })
+    await m.scan()
+    let w = window(ConfirmSheet(items: m.chosen()).environment(m), size: CGSize(width: 620, height: 620), dark: false)
+    w.contentView?.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .seconds(1))          // ölçüm arka planda biter
+    #expect(try capture(w, "12-onay-kalanlar").pixelsWide >= 620)
 }
