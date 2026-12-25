@@ -52,7 +52,7 @@ struct DiskHero<Actions: View>: View {
     private func parts(_ disk: DiskUsage) -> [Part] {
         let clean = min(cleanable.bytes, disk.used)
         // Ev klasörü ölçülmediyse kullanılan alan tek parça gösterilir. Ölçülemeyen kısım her zaman farktan bulunur.
-        let files = model.files.isScanning ? 0 : max(0, min((model.files.tree?.bytes ?? 0) - clean, disk.used - clean))
+        let files = !model.files.isMeasured ? 0 : max(0, min((model.files.tree?.bytes ?? 0) - clean, disk.used - clean))
         return [
             Part(id: "Temizlenebilir", bytes: clean, color: Theme.mint),
             Part(id: "Dosyaların", bytes: files, color: Theme.amber),

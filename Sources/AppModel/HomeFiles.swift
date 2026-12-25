@@ -63,6 +63,9 @@ public final class HomeFiles {
         gate = SafetyGate(home: home)
     }
 
+    /// En az bir tarama tamamlandı; toplamlar kesin.
+    public var isMeasured: Bool { record != nil }
+
     // MARK: Tarama
 
     public func start() {
