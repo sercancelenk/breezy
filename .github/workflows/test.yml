@@ -19,6 +19,14 @@ jobs:
       - run: swift test -q --skip-build
         env:
           BREEZY_SNAPSHOTS: ${{ runner.temp }}/ekranlar
+      # Kullanıcının çalıştıracağı paket de üretilebilmeli ve açılınca çökmemeli.
+      - run: scripts/make-app.sh
+      - run: |
+          app=$(find build/Breezy.app/Contents/MacOS -type f | head -1)
+          "$app" & pid=$!
+          sleep 8
+          kill -0 $pid && ps -o rss=,command= -p $pid
+          kill $pid
       # Örnek verilerle çizilen ekranların küçük kopyaları; gözle kontrol için günlüğe yazılır.
       - if: always()
         run: |
