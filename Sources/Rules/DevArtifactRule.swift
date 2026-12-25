@@ -92,20 +92,21 @@ struct DevArtifactRule: Rule {
                 continue
             }
             fts_set(fts, ent, FTS_SKIP)
-            let size = DirectorySizer.size(of: url, cancel: cancel)
-            guard size > 0 else { continue }
+            let size = DirectorySizer.measure(url, cancel: cancel)
+            context.log.record(size, .devArtifact)
+            guard size.bytes > 0 else { continue }
             out.append(finding(url, size: size, pattern: p, now: context.now))
         }
         return out
     }
 
-    private func finding(_ url: URL, size: Int64, pattern: Pattern, now: Date) -> Finding {
+    private func finding(_ url: URL, size: SizeResult, pattern: Pattern, now: Date) -> Finding {
         let mtime = DirectorySizer.modificationDate(of: url)
         let ageDays = now.timeIntervalSince(mtime ?? .distantPast) / 86_400
         let confidence: Confidence = ageDays < 7 ? .low : ageDays < 30 ? .medium : .high
         let reason = ageDays < 7 ? pattern.reason + " (son 7 günde değişti)" : pattern.reason
-        return Finding(url: url, size: size, category: .devArtifact, confidence: confidence,
+        return Finding(url: url, size: size.bytes, category: .devArtifact, confidence: confidence,
                        reason: reason, lastModified: mtime, impact: pattern.impact,
-                       caution: Self.ageCaution)
+                       caution: Self.ageCaution, fileCount: size.files)
     }
 }

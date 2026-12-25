@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 import CleanerCore
+import DiskMonitor
+import DiskScanner
 import Rules
 import Safety
 import Preferences
@@ -28,6 +30,10 @@ public final class ScanViewModel {
     private var categoryTask: Task<Void, Never>?
     /// Çöp Kutusu'na taşınan öğe kimlikleri; süren taramaların bayat sonuçlarını süzmek için.
     private var trashLog: [String] = []
+    private var records: [FindingCategory: ScanRecord] = [:]
+    /// nil = ölçülemedi ya da henüz ölçülmedi; "dolu" anlamına gelmez.
+    public private(set) var disk: DiskUsage?
+    public private(set) var trash: SizeResult?
     public var settings: SettingsData
     /// Ayar dosyası bozuk bulunduysa; kullanıcı onaylayana kadar hiçbir öğe önerilmez.
     public private(set) var damage: SettingsStore.Damage?
@@ -39,10 +45,13 @@ public final class ScanViewModel {
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let trasher: any Trasher
     @ObservationIgnored private let http: any HTTPClient
+    @ObservationIgnored private let readDisk: @Sendable () throws -> DiskUsage
 
     public init(store: SettingsStore, secrets: any SecretStore, engine: RuleEngine = .standard(), largeEngine: RuleEngine = .largeItems(),
                 home: URL, trasher: any Trasher = WorkspaceTrasher(),
-                http: any HTTPClient = URLSessionHTTPClient()) {
+                http: any HTTPClient = URLSessionHTTPClient(),
+                readDisk: (@Sendable () throws -> DiskUsage)? = nil) {
+        self.readDisk = readDisk ?? { try DiskMonitor.current(at: home) }
         self.store = store; self.secrets = secrets; self.engine = engine; self.largeEngine = largeEngine
         self.home = home; self.trasher = trasher; self.http = http
         let loaded = store.loadReportingDamage(home: home)
@@ -91,6 +100,51 @@ public final class ScanViewModel {
 
     private func scoped(_ scope: Scope) -> [Finding] { scope == .smart ? smartFindings : largeFindings }
     private func selected(in scope: Scope) -> [Finding] { scope == .smart ? selectedFindings : selectedLargeFindings }
+
+    // MARK: Disk ve menü
+
+    /// Disk durumu ve Çöp Kutusu boyutu. Çöp Kutusu'na taşımak tek başına yer açmaz, bu yüzden ayrı gösterilir.
+    public func refreshDisk() async {
+        disk = try? readDisk()
+        let url = home.appendingPathComponent(".Trash", isDirectory: true)
+        trash = await Task.detached(priority: .utility) { DirectorySizer.measure(url) }.value
+    }
+
+    public func summary(_ item: MenuItem, now: Date = Date()) -> MenuSummary {
+        switch item {
+        case .overview:
+            let cleanable = cleanableFindings
+            let dates = FindingCategory.allCases.filter(\.isCleanable).compactMap { records[$0] }
+            let record = dates.map(\.date).min().map { ScanRecord(date: $0, isPartial: dates.contains(where: \.isPartial)) }
+            return MenuSummary(record: record, bytes: cleanable.reduce(0) { $0 + $1.size }, count: cleanable.count,
+                               isScanning: phase == .scanning, now: now)
+        case .category(let c):
+            let items = smartFindings.filter { $0.category == c }
+            return MenuSummary(record: records[c], bytes: items.reduce(0) { $0 + ($1.isBlocked ? 0 : $1.size) }, count: items.count,
+                               isScanning: phase == .scanning || categoryScanning == c, now: now)
+        case .large:
+            return MenuSummary(record: records[.large], bytes: largeBytes, count: largeFindings.count,
+                               isScanning: isLargeScanning, now: now)
+        }
+    }
+
+    /// Gereksiz olabilecekler; kişisel dosyalar ve yedekler bu toplama girmez.
+    public var cleanableFindings: [Finding] { smartFindings.filter { $0.category.isCleanable && !$0.isBlocked } }
+    public var recommendedBytes: Int64 {
+        let ids = recommended(smartFindings)
+        return smartFindings.reduce(0) { $0 + (ids.contains($1.id) ? $1.size : 0) }
+    }
+
+    /// Sayfadaki seçim: sayı ve boyut hep aynı öğelerden hesaplanır.
+    public func selection(in items: [Finding]) -> (count: Int, bytes: Int64) {
+        let chosen = items.filter { !$0.isBlocked && selected.contains($0.id) }
+        return (chosen.count, chosen.reduce(0) { $0 + $1.size })
+    }
+
+    private func record(_ categories: some Sequence<FindingCategory>, _ log: ScanLog) {
+        let partial = log.incompleteCategories
+        for c in categories { records[c] = ScanRecord(date: Date(), isPartial: partial.contains(c)) }
+    }
 
     // MARK: Seçim
 
@@ -157,6 +211,7 @@ public final class ScanViewModel {
         findings = RuleEngine.reconcileLarge(result + keptLarge, threshold: largeThresholdBytes)
             .sorted { $0.size > $1.size }
         selected = recommended(result)
+        record(FindingCategory.allCases.filter { $0 != .large }, ctx.log)
         phase = .ready
     }
 
@@ -180,7 +235,11 @@ public final class ScanViewModel {
         return gone.isEmpty ? items : items.filter { !gone.contains($0.id) }
     }
 
-    private var largeThresholdBytes: Int64 { Int64(max(100, settings.largeItemThresholdMB)) * 1_048_576 }
+    /// Ekrandaki birimle aynı (ondalık): "1 GB" tam 1.000.000.000 bayttır. Ayar eski sürümlerle aynı sayıyı saklar.
+    private var largeThresholdBytes: Int64 {
+        let mb = Int64(max(100, settings.largeItemThresholdMB))
+        return mb >= 1024 ? mb / 1024 * 1_000_000_000 : mb * 1_000_000
+    }
 
     public func startLargeScan() {
         guard !isLargeScanning else { return }
@@ -213,6 +272,7 @@ public final class ScanViewModel {
         selected.subtract(old)
         selected.formUnion(recommended(result))
         selected.formIntersection(Set(findings.map(\.id)))
+        record([c], ctx.log)
         if phase == .idle { phase = .ready }
     }
 
@@ -232,6 +292,7 @@ public final class ScanViewModel {
             .sorted { $0.size > $1.size }
         selected.formIntersection(Set(findings.map(\.id)))
         largeScanned = true
+        record([.large], ctx.log)
     }
 
     /// AI düğmesinin neden kapalı olduğu; kullanılabilirse nil.
@@ -292,6 +353,7 @@ public final class ScanViewModel {
         findings.removeAll { gone.contains($0.id) }
         selected.subtract(gone)
         phase = .done
+        await refreshDisk()
     }
 
     // MARK: Ayarlar

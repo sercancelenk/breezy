@@ -101,7 +101,7 @@ public struct RuleEngine: Sendable {
             guard rest >= threshold else { return nil }
             return Finding(url: f.url, size: rest, category: f.category, confidence: f.confidence,
                            reason: f.reason, lastModified: f.lastModified, impact: f.impact,
-                           ruleConfidence: f.ruleConfidence, caution: f.caution, blockReason: f.blockReason)
+                           ruleConfidence: f.ruleConfidence, caution: f.caution, blockReason: f.blockReason, fileCount: f.fileCount)
         }
     }
 }

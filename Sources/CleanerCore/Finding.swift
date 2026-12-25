@@ -57,10 +57,13 @@ public struct Finding: Sendable, Identifiable, Hashable {
     public var caution: String?
     /// Dolu ise öğe silinemez: korunan ya da hariç tutulan bir yer içeriyor.
     public var blockReason: String?
+    /// Klasörse içindeki dosya sayısı.
+    public var fileCount: Int?
 
     public init(url: URL, size: Int64, category: FindingCategory, confidence: Confidence,
                 reason: String, lastModified: Date?, impact: Impact = .routine,
-                ruleConfidence: Confidence? = nil, caution: String? = nil, blockReason: String? = nil) {
+                ruleConfidence: Confidence? = nil, caution: String? = nil, blockReason: String? = nil, fileCount: Int? = nil) {
+        self.fileCount = fileCount
         self.caution = caution
         self.blockReason = blockReason
         self.ruleConfidence = ruleConfidence ?? confidence

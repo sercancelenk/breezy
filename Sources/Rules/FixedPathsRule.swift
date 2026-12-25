@@ -19,10 +19,12 @@ struct FixedPathsRule: Rule {
         entries.compactMap { e in
             guard !Task.isCancelled else { return nil }
             let url = context.home.appendingPathComponent(e.relativePath, isDirectory: true)
-            let size = DirectorySizer.size(of: url)
-            guard size > 0 else { return nil }
-            return Finding(url: url, size: size, category: category, confidence: e.confidence,
-                           reason: e.reason, lastModified: DirectorySizer.modificationDate(of: url), impact: e.impact)
+            let size = DirectorySizer.measure(url)
+            context.log.record(size, category)
+            guard size.bytes > 0 else { return nil }
+            return Finding(url: url, size: size.bytes, category: category, confidence: e.confidence,
+                           reason: e.reason, lastModified: DirectorySizer.modificationDate(of: url), impact: e.impact,
+                           fileCount: size.files)
         }
     }
 }

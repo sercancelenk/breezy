@@ -17,3 +17,12 @@ jobs:
       - run: swift --version
       - run: swift build -q --build-tests
       - run: swift test -q --skip-build
+        env:
+          BREEZY_SNAPSHOTS: ${{ runner.temp }}/ekranlar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekranlar
+          path: ${{ runner.temp }}/ekranlar
+          if-no-files-found: ignore
+          retention-days: 3

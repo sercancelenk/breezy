@@ -3,28 +3,26 @@ import RunningApps
 import CleanerCore
 
 struct RunningAppsView: View {
-    @State private var apps: [RunningApp] = []
+    @Environment(AppsMonitor.self) private var monitor
     @State private var forceTarget: RunningApp?
-    private let timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Çalışan uygulamalar").font(.system(size: 26, weight: .bold))
-                Text("En çok bellek kullananlar. Kapat: uygulamaya nazikçe kapanmasını söyler. Zorla kapat: anında sonlandırır, kaydedilmemiş işler kaybolabilir.")
+                Text("\(monitor.apps.count) uygulama açık").font(.system(size: 26, weight: .bold))
+                Text("En çok bellek kullanan üstte. Kapat: uygulamaya nazikçe kapanmasını söyler. Zorla kapat: anında sonlandırır, kaydedilmemiş işler kaybolabilir.")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 24).padding(.top, 30)
 
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(apps) { row($0) }
+                    ForEach(monitor.apps) { row($0) }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 24)
             }
         }
         .task { refresh() }
-        .onReceive(timer) { _ in refresh() }
         .alert("Zorla kapatılsın mı?", isPresented: Binding(get: { forceTarget != nil }, set: { if !$0 { forceTarget = nil } })) {
             Button("Zorla kapat", role: .destructive) {
                 if let app = forceTarget { RunningApps.quit(pid: app.pid, force: true); refreshSoon() }
@@ -48,7 +46,7 @@ struct RunningAppsView: View {
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func refresh() { apps = RunningApps.list() }
+    private func refresh() { monitor.refresh() }
 
     private func refreshSoon() {
         Task { try? await Task.sleep(for: .seconds(1)); refresh() }

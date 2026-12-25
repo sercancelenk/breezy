@@ -8,21 +8,21 @@ struct DownloadsRule: Rule {
 
     func scan(_ context: RuleContext) -> [Finding] {
         let dir = context.home.appendingPathComponent("Downloads", isDirectory: true)
-        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil,
-                                                                  options: [.skipsHiddenFiles])) ?? []
+        let items = context.log.children(of: dir, .downloads, options: [.skipsHiddenFiles])
         var out: [Finding] = []
         for url in items {
             if Task.isCancelled { break }
             guard !InstallersRule.extensions.contains(url.pathExtension.lowercased()),
                   let mtime = DirectorySizer.modificationDate(of: url),
                   context.now.timeIntervalSince(mtime) / 86_400 > 90 else { continue }
-            let size = DirectorySizer.size(of: url)
-            guard size > 0 else { continue }
-            out.append(Finding(url: url, size: size, category: .downloads, confidence: .low,
+            let size = DirectorySizer.measure(url)
+            context.log.record(size, .downloads)
+            guard size.bytes > 0 else { continue }
+            out.append(Finding(url: url, size: size.bytes, category: .downloads, confidence: .low,
                                reason: "90 günden uzun süredir Downloads'ta duruyor", lastModified: mtime,
                                impact: Impact(regeneration: .manual, risk: .medium,
                                               note: "Kişisel dosyan olabilir; kaynağından yeniden indirilebiliyorsa sorun olmaz.",
-                                              userData: true)))
+                                              userData: true), fileCount: size.files))
         }
         return out
     }
@@ -36,6 +36,7 @@ struct DocumentsRule: Rule {
 
     func scan(_ context: RuleContext) -> [Finding] {
         let dir = context.home.appendingPathComponent("Documents", isDirectory: true)
+        _ = context.log.children(of: dir, .documents)
         guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey],
                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
         var out: [Finding] = []

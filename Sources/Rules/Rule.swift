@@ -8,9 +8,11 @@ public struct RuleContext: Sendable {
     public let now: Date
     /// Bayt; 0 = büyük öğe taraması kapalı.
     public let largeThreshold: Int64
+    public let log: ScanLog
 
     public init(home: URL, scanRoots: [URL] = [], excludedPaths: Set<String> = [], now: Date = Date(),
-                largeThreshold: Int64 = 0) {
+                largeThreshold: Int64 = 0, log: ScanLog = ScanLog()) {
+        self.log = log
         self.home = home
         self.scanRoots = scanRoots
         self.excludedPaths = excludedPaths

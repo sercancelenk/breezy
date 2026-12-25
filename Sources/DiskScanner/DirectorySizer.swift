@@ -1,30 +1,76 @@
 import Foundation
 
+/// Bir klasörün ölçümü. `unreadable` sıfırdan büyükse `bytes` bir alt sınırdır.
+public struct SizeResult: Sendable, Equatable {
+    public var bytes: Int64 = 0
+    public var files = 0
+    public var unreadable = 0
+    /// Yalnızca iCloud'da duran, bu Mac'te yer kaplamayan öğeler.
+    public var cloudOnly = 0
+    public var newest: Date?
+    /// Tarama yarıda kesilmediyse doğru.
+    public var isComplete = true
+
+    public init(bytes: Int64 = 0, files: Int = 0, unreadable: Int = 0) {
+        self.bytes = bytes; self.files = files; self.unreadable = unreadable
+    }
+}
+
 public enum DirectorySizer {
-    /// POSIX `fts` ile ayrılmış (allocated) boyut; sembolik bağlantılar takip edilmez, başka diske geçilmez.
-    public static func size(of url: URL, cancel: CancelFlag? = nil) -> Int64 {
+    public static func size(of url: URL, cancel: CancelFlag? = nil) -> Int64 { measure(url, cancel: cancel).bytes }
+
+    /// Ayrılmış (allocated) boyut, `du` gibi: hard link bir kez sayılır, sembolik bağlantılar takip edilmez,
+    /// başka diske geçilmez.
+    public static func measure(_ url: URL, cancel: CancelFlag? = nil) -> SizeResult {
+        var out = SizeResult()
         var st = stat()
-        guard lstat(url.path, &st) == 0 else { return 0 }
+        guard lstat(url.path, &st) == 0 else {
+            if errno != ENOENT && errno != ENOTDIR { out.unreadable = 1 }
+            return out
+        }
+        var links = Set<UInt64>()
         let kind = st.st_mode & S_IFMT
-        if kind == S_IFREG { return Int64(st.st_blocks) * 512 }
-        guard kind == S_IFDIR else { return 0 }
+        if kind == S_IFREG { out.add(st, links: &links); return out }
+        guard kind == S_IFDIR else { return out }
         var argv: [UnsafeMutablePointer<CChar>?] = [strdup(url.path), nil]
         defer { free(argv[0]) }
-        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return 0 }
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { out.unreadable = 1; return out }
         defer { fts_close(fts) }
-        var total: Int64 = 0
         var n = 0
         while let ent = fts_read(fts) {
             n += 1
-            if n % 512 == 0, Task.isCancelled || cancel?.isSet == true { break }
-            if Int32(ent.pointee.fts_info) == FTS_F, let s = ent.pointee.fts_statp {
-                total += Int64(s.pointee.st_blocks) * 512
+            if n % 512 == 0, Task.isCancelled || cancel?.isSet == true { out.isComplete = false; break }
+            switch Int32(ent.pointee.fts_info) {
+            case FTS_F:
+                if let s = ent.pointee.fts_statp { out.add(s.pointee, links: &links) }
+            case FTS_DNR, FTS_ERR, FTS_NS:
+                // EDEADLK: içeriği iCloud'da olan klasör; indirmeden okunamaz ve burada yer kaplamaz.
+                if ent.pointee.fts_errno == EDEADLK { out.cloudOnly += 1 } else if ent.pointee.fts_errno != ENOENT { out.unreadable += 1 }
+            default: break
             }
         }
-        return total
+        return out
     }
 
     public static func modificationDate(of url: URL) -> Date? {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+}
+
+extension SizeResult {
+    mutating func add(_ st: stat, links: inout Set<UInt64>) {
+        if st.st_nlink > 1, !links.insert(UInt64(st.st_ino)).inserted { return }
+        files += 1
+        bytes += Int64(st.st_blocks) * 512
+        if st.st_flags & UInt32(SF_DATALESS) != 0 { cloudOnly += 1 }
+        let modified = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
+        if newest.map({ modified > $0 }) ?? true { newest = modified }
+    }
+}
+
+public enum CloudFiles {
+    /// Taramanın iCloud'daki dosyaları indirmesini engeller; süreç başında bir kez çağrılır.
+    public static func neverDownloadDuringScans() {
+        _ = setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
     }
 }

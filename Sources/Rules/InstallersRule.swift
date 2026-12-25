@@ -10,6 +10,7 @@ struct InstallersRule: Rule {
 
     func scan(_ context: RuleContext) -> [Finding] {
         let dir = context.home.appendingPathComponent("Downloads", isDirectory: true)
+        _ = context.log.children(of: dir, .installers)
         guard let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey],
                                                      options: [.skipsHiddenFiles]) else { return [] }
         var out: [Finding] = []
