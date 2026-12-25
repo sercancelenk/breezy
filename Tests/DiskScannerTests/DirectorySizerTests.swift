@@ -47,7 +47,7 @@ import TestSupport
     #expect(out.count < 200)
 }
 
-private func du(_ url: URL) throws -> Int64 {
+func du(_ url: URL) throws -> Int64 {
     let p = Process(), pipe = Pipe()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/du"); p.arguments = ["-sk", url.path]
     p.standardOutput = pipe

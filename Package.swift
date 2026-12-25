@@ -12,7 +12,7 @@ let package = Package(
         .target(name: "Safety", dependencies: ["CleanerCore"]),
         .testTarget(name: "SafetyTests", dependencies: ["Safety", "TestSupport"]),
         .target(name: "Rules", dependencies: ["CleanerCore", "DiskScanner", "Safety"]),
-        .testTarget(name: "RulesTests", dependencies: ["Rules", "TestSupport"]),
+        .testTarget(name: "RulesTests", dependencies: ["Rules", "DiskScanner", "TestSupport"]),
         .target(name: "Preferences", dependencies: ["CleanerCore"]),
         .testTarget(name: "PreferencesTests", dependencies: ["Preferences", "TestSupport"]),
         .target(name: "DiskMonitor"),

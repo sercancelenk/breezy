@@ -1,0 +1,208 @@
+import Foundation
+import CleanerCore
+
+public protocol TreeScanning: Sendable {
+    /// İptal edilirse nil. `onNode`, üst iki düzeydeki klasör ve dosyalar bittikçe çağrılır (üst klasörün yolu ile).
+    func scan(home: URL, cancel: CancelFlag, onNode: @escaping @Sendable (FolderNode, String) -> Void) -> FolderNode?
+}
+
+/// Ev klasörünü tek geçişte ölçer. Her klasör ayrı bir iştir; tek bir dev klasör diğerlerini bekletmez.
+/// Boyutlar `du` gibi sayılır: ayrılmış bloklar, hard link bir kez, başka diske geçilmez.
+public struct HomeScanner: TreeScanning {
+    /// Bundan küçükler tek tek tutulmaz, toplamları tutulur.
+    public static let floor: Int64 = 10_000_000
+    let floor: Int64
+    let workers: Int
+
+    public init(floor: Int64 = HomeScanner.floor, workers: Int = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))) {
+        self.floor = floor; self.workers = workers
+    }
+
+    public func scan(home: URL, cancel: CancelFlag = CancelFlag(),
+                     onNode: @escaping @Sendable (FolderNode, String) -> Void = { _, _ in }) -> FolderNode? {
+        let path = home.path
+        var st = stat()
+        guard lstat(path, &st) == 0 else { return nil }
+        let run = Run(home: path, device: st.st_dev, floor: floor, cancel: cancel, onNode: onNode)
+        let group = DispatchGroup()
+        for _ in 0..<workers {
+            DispatchQueue.global(qos: .userInitiated).async(group: group) { run.work() }
+        }
+        group.wait()
+        return cancel.isSet ? nil : run.result
+    }
+}
+
+private final class Job {
+    let path: String, rel: String, depth: Int
+    let parent: Job?
+    /// Bölünmeyen bütünün içindeyse çocuklar tek tek tutulmaz.
+    var isWhole: Bool
+    let keepsChildren: Bool
+    let lock = NSLock()
+    var pending = 1
+    var node: FolderNode
+    var links: [UInt64: Int64] = [:]
+
+    init(path: String, rel: String, depth: Int, parent: Job?, isWhole: Bool) {
+        self.path = path; self.rel = rel; self.depth = depth; self.parent = parent; self.isWhole = isWhole
+        keepsChildren = parent.map { $0.keepsChildren && !$0.isWhole } ?? true
+        node = FolderNode(path: path, kind: .folder, bytes: 0, files: 0)
+    }
+}
+
+private final class Run: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var stack: [Job] = []
+    private var open = 1
+    private(set) var result: FolderNode?
+    private let device: dev_t, floor: Int64, cancel: CancelFlag
+    private let onNode: @Sendable (FolderNode, String) -> Void
+
+    private static let appData: Set<String> = ["Library/Application Support", "Library/Containers", "Library/Group Containers"]
+    private static let backups = "Library/Application Support/MobileSync"
+    /// Önce günlük klasörler biter; Library en sona kalır.
+    private static let order = ["Desktop": 3, "Documents": 2, "Downloads": 1, "Library": -1]
+
+    init(home: String, device: dev_t, floor: Int64, cancel: CancelFlag, onNode: @escaping @Sendable (FolderNode, String) -> Void) {
+        self.device = device; self.floor = floor; self.cancel = cancel; self.onNode = onNode
+        stack = [Job(path: home, rel: "", depth: 0, parent: nil, isWhole: false)]
+    }
+
+    func work() {
+        while true {
+            condition.lock()
+            while stack.isEmpty, open > 0, !cancel.isSet { condition.wait(until: Date().addingTimeInterval(0.1)) }
+            guard let job = stack.popLast(), !cancel.isSet else { condition.broadcast(); condition.unlock(); return }
+            condition.unlock()
+            let kids = read(job)
+            condition.lock()
+            stack += kids
+            open += kids.count
+            if !kids.isEmpty { condition.broadcast() }
+            condition.unlock()
+            finish(job)
+        }
+    }
+
+    private func isWhole(name: String, rel: String, parent: Job, path: String) -> Bool {
+        if name == ".git" || name == "node_modules" { return true }
+        if parent.rel == Self.backups + "/Backup" { return true }
+        if Self.appData.contains(parent.rel) { return rel != Self.backups }
+        guard parent.keepsChildren, !parent.isWhole, name.contains(".") else { return false }
+        return FilePackage.isPackage(URL(fileURLWithPath: path, isDirectory: true))
+    }
+
+    /// Klasörün kendi dosyalarını sayar, alt klasörlerini yeni iş olarak döndürür.
+    private func read(_ job: Job) -> [Job] {
+        guard let dir = opendir(job.path) else {
+            // EDEADLK: içeriği iCloud'da olan klasör; indirilmeden okunamaz ve burada yer kaplamaz.
+            if errno == EDEADLK { job.node.cloudFiles += 1 } else if errno != ENOENT { job.node.unreadable += 1 }
+            return []
+        }
+        defer { closedir(dir) }
+        let fd = dirfd(dir)
+        var folders: [String] = [], names = Set<String>()
+        var own = FolderNode(path: job.path, kind: .folder, bytes: 0, files: 0)
+        var links: [UInt64: Int64] = [:]
+        errno = 0
+        while let entry = readdir(dir) {
+            let name = withUnsafePointer(to: entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
+            }
+            if name == "." || name == ".." { continue }
+            var st = stat()
+            guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+                if errno != ENOENT { own.unreadable += 1 }
+                continue
+            }
+            switch st.st_mode & S_IFMT {
+            case S_IFREG:
+                if name == "HEAD" { names.insert(name) }
+                let bytes = Int64(st.st_blocks) * 512
+                if st.st_nlink > 1, links.updateValue(bytes, forKey: UInt64(st.st_ino)) != nil { continue }
+                let modified = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
+                own.bytes += bytes
+                own.files += 1
+                if own.newest.map({ modified > $0 }) ?? true { own.newest = modified }
+                let inCloud = st.st_flags & UInt32(SF_DATALESS) != 0
+                if inCloud { own.cloudFiles += 1; own.cloudBytes += Int64(st.st_size) }
+                if bytes >= floor, job.keepsChildren {
+                    let file = FolderNode(path: job.path + "/" + name, kind: .file, bytes: bytes, newest: modified)
+                    own.children.append(file)
+                    if job.depth <= 1 { onNode(file, job.path) }
+                } else {
+                    own.restBytes += bytes; own.restCount += 1
+                }
+            case S_IFDIR:
+                // Başka bir disk ya da bağlı birim (ör. ~/OrbStack) sayılmaz.
+                guard st.st_dev == device else { continue }
+                if job.depth == 0, name == ".Trash" { continue }
+                if name == "objects" || name == "refs" { names.insert(name) }
+                folders.append(name)
+            default: break
+            }
+        }
+        if names.count == 3 { job.isWhole = true }          // çıplak git deposu
+        if folders.contains(".git") { own.repositories = 1 }
+        var kids = folders.map { name in
+            let rel = job.rel.isEmpty ? name : job.rel + "/" + name, path = job.path + "/" + name
+            return Job(path: path, rel: rel, depth: job.depth + 1, parent: job,
+                       isWhole: isWhole(name: name, rel: rel, parent: job, path: path))
+        }
+        if job.depth == 0 { kids.sort { Self.order[$0.rel, default: 0] < Self.order[$1.rel, default: 0] } }
+        job.lock.withLock {
+            job.pending += kids.count
+            merge(own, links: &links, into: job)
+        }
+        return kids
+    }
+
+    /// Üst klasörün kilidi altında çağrılır. Aynı hard link iki alt klasördeyse üstte bir kez sayılır.
+    private func merge(_ part: FolderNode, links: inout [UInt64: Int64], into job: Job) {
+        job.node.bytes += part.bytes
+        job.node.files += part.files
+        job.node.unreadable += part.unreadable
+        job.node.cloudFiles += part.cloudFiles
+        job.node.cloudBytes += part.cloudBytes
+        job.node.repositories += part.repositories
+        if let n = part.newest, job.node.newest.map({ n > $0 }) ?? true { job.node.newest = n }
+        if part.path == job.path {
+            job.node.children += part.children
+            job.node.restBytes += part.restBytes
+            job.node.restCount += part.restCount
+        } else if part.bytes >= floor, job.keepsChildren, !job.isWhole {
+            job.node.children.append(part)
+        } else {
+            job.node.restBytes += part.bytes; job.node.restCount += 1
+        }
+        if links.count > job.links.count { swap(&links, &job.links) }
+        for (inode, bytes) in links where job.links.updateValue(bytes, forKey: inode) != nil {
+            job.node.bytes -= bytes
+            job.node.files -= 1
+        }
+    }
+
+    private func finish(_ done: Job) {
+        var job = done
+        while true {
+            guard job.lock.withLock({ job.pending -= 1; return job.pending == 0 }) else { break }
+            var node = job.node
+            if job.isWhole {
+                node = FolderNode(path: node.path, kind: .whole, bytes: node.bytes, files: node.files, newest: node.newest,
+                                  unreadable: node.unreadable, cloudFiles: node.cloudFiles, cloudBytes: node.cloudBytes,
+                                  repositories: node.repositories)
+            } else {
+                node.children.sort { $0.bytes > $1.bytes }
+            }
+            guard let parent = job.parent else { result = node; break }
+            if job.depth <= 2, parent.keepsChildren, !parent.isWhole, node.bytes >= floor { onNode(node, parent.path) }
+            parent.lock.withLock { merge(node, links: &job.links, into: parent) }
+            job = parent
+        }
+        condition.lock()
+        open -= 1
+        if open == 0 { condition.broadcast() }
+        condition.unlock()
+    }
+}
