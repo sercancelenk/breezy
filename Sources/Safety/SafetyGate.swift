@@ -35,7 +35,7 @@ public struct SafetyGate: Sendable {
     public let home: URL
     private let homeKey: PathKey
     private let homeDevice: Int64?
-    private let excludedPaths: Set<String>
+    public let excludedPaths: Set<String>
     private let excluded: [(key: PathKey, name: String)]
 
     public init(home: URL = FileManager.default.homeDirectoryForCurrentUser, excludedPaths: Set<String> = []) {

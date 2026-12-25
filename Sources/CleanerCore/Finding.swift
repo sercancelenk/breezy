@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FindingCategory: String, Sendable, Codable, CaseIterable {
-    case cache, logs, homebrew, xcode, devArtifact, large, backup, installers, downloads, documents
+    case cache, logs, homebrew, xcode, devArtifact, large, backup, installers
 
     public var title: String {
         switch self {
@@ -10,11 +10,9 @@ public enum FindingCategory: String, Sendable, Codable, CaseIterable {
         case .homebrew: "Homebrew önbelleği"
         case .xcode: "Xcode"
         case .devArtifact: "Geliştirici artifact'ları"
-        case .large: "Büyük öğeler"
+        case .large: "Büyük dosyalar"
         case .backup: "Cihaz yedekleri"
         case .installers: "Kurulum dosyaları"
-        case .downloads: "Downloads"
-        case .documents: "Documents"
         }
     }
 }
@@ -45,7 +43,7 @@ public enum Confidence: Int, Sendable, Codable, Comparable {
 public struct Finding: Sendable, Identifiable, Hashable {
     public var id: String { url.path }
     public let url: URL
-    public let size: Int64
+    public var size: Int64
     public let category: FindingCategory
     public var confidence: Confidence
     /// Kuralın verdiği güven; AI bunun en fazla bir seviye üstüne çıkabilir (tekrar çalıştırmalarda da).
@@ -57,6 +55,10 @@ public struct Finding: Sendable, Identifiable, Hashable {
     public var caution: String?
     /// Dolu ise öğe silinemez: korunan ya da hariç tutulan bir yer içeriyor.
     public var blockReason: String?
+    /// Onay ekranında ayrıca söylenmesi gerekenler.
+    public var warnings: [String] = []
+    /// iCloud ile eşitleniyor: silinirse diğer aygıtlardan da silinir.
+    public var isSynced = false
     /// Klasörse içindeki dosya sayısı.
     public var fileCount: Int?
 

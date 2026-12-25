@@ -21,12 +21,10 @@ public final class ScanViewModel {
     public private(set) var aiRunning = false
     /// Son AI isteği başarısızsa nedeni; başarılıysa nil.
     public private(set) var aiError: String?
-    public private(set) var isLargeScanning = false
-    /// Büyük öğe taraması en az bir kez tamamlandı mı (boş sonuç ile "hiç taranmadı"yı ayırmak için).
-    public private(set) var largeScanned = false
+    /// Belgeler, Masaüstü, İndirilenler ve büyük dosyalar aynı ağacı ve seçimi paylaşır.
+    public let files: HomeFiles
     public private(set) var categoryScanning: FindingCategory?
     private(set) var scanTask: Task<Void, Never>?
-    private(set) var largeTask: Task<Void, Never>?
     private var categoryTask: Task<Void, Never>?
     /// Çöp Kutusu'na taşınan öğe kimlikleri; süren taramaların bayat sonuçlarını süzmek için.
     private var trashLog: [String] = []
@@ -34,28 +32,37 @@ public final class ScanViewModel {
     /// nil = ölçülemedi ya da henüz ölçülmedi; "dolu" anlamına gelmez.
     public private(set) var disk: DiskUsage?
     public private(set) var trash: SizeResult?
-    public var settings: SettingsData
+    public var settings: SettingsData {
+        get { settingsBox.value }
+        set { settingsBox.value = newValue }
+    }
+    private let settingsBox: SettingsBox
     /// Ayar dosyası bozuk bulunduysa; kullanıcı onaylayana kadar hiçbir öğe önerilmez.
     public private(set) var damage: SettingsStore.Damage?
 
     @ObservationIgnored private let store: SettingsStore
     @ObservationIgnored private let secrets: any SecretStore
     @ObservationIgnored private let engine: RuleEngine
-    @ObservationIgnored private let largeEngine: RuleEngine
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let trasher: any Trasher
     @ObservationIgnored private let http: any HTTPClient
     @ObservationIgnored private let readDisk: @Sendable () throws -> DiskUsage
+    @ObservationIgnored private var largeCache: (key: LargeKey, nodes: [FolderNode])?
 
-    public init(store: SettingsStore, secrets: any SecretStore, engine: RuleEngine = .standard(), largeEngine: RuleEngine = .largeItems(),
+    public init(store: SettingsStore, secrets: any SecretStore, engine: RuleEngine = .standard(), scanner: any TreeScanning = HomeScanner(),
                 home: URL, trasher: any Trasher = WorkspaceTrasher(),
                 http: any HTTPClient = URLSessionHTTPClient(),
+                isSynced: @escaping @Sendable (URL) -> Bool = { FileManager.default.isUbiquitousItem(at: $0) },
                 readDisk: (@Sendable () throws -> DiskUsage)? = nil) {
         self.readDisk = readDisk ?? { try DiskMonitor.current(at: home) }
-        self.store = store; self.secrets = secrets; self.engine = engine; self.largeEngine = largeEngine
+        self.store = store; self.secrets = secrets; self.engine = engine
         self.home = home; self.trasher = trasher; self.http = http
         let loaded = store.loadReportingDamage(home: home)
-        self.settings = loaded.settings
+        let box = SettingsBox(loaded.settings)
+        settingsBox = box
+        files = HomeFiles(home: home, scanner: scanner, isSynced: isSynced) {
+            SafetyGate(home: home, excludedPaths: Set(box.value.excludedPaths))
+        }
         damage = loaded.damage
         if damage?.backup != nil { try? store.save(loaded.settings) }
     }
@@ -79,27 +86,49 @@ public final class ScanViewModel {
 
     // MARK: Türetilmiş durum
 
-    /// Akıllı tarama (kategoriler) ve büyük öğeler ayrı kapsamlardır; toplamlar, seçim ve temizlik kapsam başınadır.
-    public enum Scope: Sendable { case smart, large }
-
-    public var smartFindings: [Finding] { findings.filter { $0.category != .large } }
-    public var largeFindings: [Finding] { findings.filter { $0.category == .large } }
+    /// Bir sayfanın kapsamı: sayı, boyut, seçim ve temizlik hep aynı öğelerden hesaplanır.
+    /// `files(nil)`: büyük dosyalar sayfası, yani bütün ev klasörü.
+    public enum Scope: Hashable, Sendable { case smart, category(FindingCategory), files(UserFolder?) }
 
     public var grouped: [(category: FindingCategory, items: [Finding])] {
         FindingCategory.allCases.compactMap { c in
-            let items = smartFindings.filter { $0.category == c }
+            let items = findings(in: .category(c))
             return items.isEmpty ? nil : (category: c, items: items)
         }
     }
-    public var selectedFindings: [Finding] { smartFindings.filter { !$0.isBlocked && selected.contains($0.id) } }
-    public var selectedLargeFindings: [Finding] { largeFindings.filter { !$0.isBlocked && selected.contains($0.id) } }
-    public var selectedBytes: Int64 { selectedFindings.reduce(0) { $0 + $1.size } }
-    public var selectedLargeBytes: Int64 { selectedLargeFindings.reduce(0) { $0 + $1.size } }
-    public var totalBytes: Int64 { smartFindings.reduce(0) { $0 + ($1.isBlocked ? 0 : $1.size) } }
-    public var largeBytes: Int64 { largeFindings.reduce(0) { $0 + $1.size } }
+    public var totalBytes: Int64 { findings.reduce(0) { $0 + ($1.isBlocked ? 0 : $1.size) } }
 
-    private func scoped(_ scope: Scope) -> [Finding] { scope == .smart ? smartFindings : largeFindings }
-    private func selected(in scope: Scope) -> [Finding] { scope == .smart ? selectedFindings : selectedLargeFindings }
+    /// Sayfada listelenen bulgular; dosya sayfalarında liste ağaçtan gelir.
+    public func findings(in scope: Scope) -> [Finding] {
+        switch scope {
+        case .smart: findings
+        case .category(let c): findings.filter { $0.category == c }
+        case .files(let folder): aiCandidates(folder)
+        }
+    }
+
+    public func selectedFindings(in scope: Scope = .smart) -> [Finding] {
+        if case .files(let folder) = scope { return files.selected(in: folder) }
+        return findings(in: scope).filter { !$0.isBlocked && selected.contains($0.id) }
+    }
+
+    /// AI'a sorulabilecek en büyük öğeler.
+    private func aiCandidates(_ folder: UserFolder?) -> [Finding] {
+        (folder.map { files.root($0)?.children ?? [] } ?? largeNodes).filter { files.blockReason($0) == nil }.map(files.finding)
+    }
+
+    private struct LargeKey: Equatable { let version: Int, threshold: Int64, covered: Set<String>, excluded: [String] }
+
+    /// Eşiği aşan dosya ve klasörler; temizlenebilir olarak zaten listelenenler burada tekrar sayılmaz.
+    public var largeNodes: [FolderNode] {
+        let key = LargeKey(version: files.version, threshold: largeThresholdBytes,
+                           covered: Set(cleanableFindings.map(\.id)), excluded: settings.excludedPaths)
+        _ = files.tree
+        if let largeCache, largeCache.key == key { return largeCache.nodes }
+        let nodes = files.biggest(atLeast: key.threshold, covered: key.covered)
+        largeCache = (key, nodes)
+        return nodes
+    }
 
     // MARK: Disk ve menü
 
@@ -119,25 +148,36 @@ public final class ScanViewModel {
             return MenuSummary(record: record, bytes: cleanable.reduce(0) { $0 + $1.size }, count: cleanable.count,
                                isScanning: phase == .scanning, now: now)
         case .category(let c):
-            let items = smartFindings.filter { $0.category == c }
+            let items = findings(in: .category(c))
             return MenuSummary(record: records[c], bytes: items.reduce(0) { $0 + ($1.isBlocked ? 0 : $1.size) }, count: items.count,
                                isScanning: phase == .scanning || categoryScanning == c, now: now)
+        case .folder(let f):
+            // İlk taramada biten klasörün sayısı diğerlerini beklemeden kesinleşir.
+            let node = files.root(f), isDone = node != nil && files.isFinished(files.path(of: f))
+            let date = files.record?.date ?? (isDone ? now : nil)
+            return MenuSummary(record: date.map { ScanRecord(date: $0, isPartial: (node?.unreadable ?? 0) > 0) },
+                               bytes: node?.bytes ?? 0, count: node?.files ?? 0,
+                               isScanning: files.isScanning && !(files.record == nil && isDone), now: now)
         case .large:
-            return MenuSummary(record: records[.large], bytes: largeBytes, count: largeFindings.count,
-                               isScanning: isLargeScanning, now: now)
+            let nodes = largeNodes
+            // Library'nin macOS'e ait bölümleri her zaman kapalıdır; satırı yalnızca kullanıcının klasörleri kısmi yapar.
+            let library = files.tree?.node(at: home.path + "/Library")?.unreadable ?? 0
+            let record = files.record.map { ScanRecord(date: $0.date, isPartial: (files.tree?.unreadable ?? 0) > library) }
+            return MenuSummary(record: record, bytes: nodes.reduce(0) { $0 + $1.bytes }, count: nodes.count,
+                               isScanning: files.isScanning, now: now)
         }
     }
 
     /// Gereksiz olabilecekler; kişisel dosyalar ve yedekler bu toplama girmez.
-    public var cleanableFindings: [Finding] { smartFindings.filter { $0.category.isCleanable && !$0.isBlocked } }
+    public var cleanableFindings: [Finding] { findings.filter { $0.category.isCleanable && !$0.isBlocked } }
     public var recommendedBytes: Int64 {
-        let ids = recommended(smartFindings)
-        return smartFindings.reduce(0) { $0 + (ids.contains($1.id) ? $1.size : 0) }
+        let ids = recommended(findings)
+        return findings.reduce(0) { $0 + (ids.contains($1.id) ? $1.size : 0) }
     }
 
     /// Sayfadaki seçim: sayı ve boyut hep aynı öğelerden hesaplanır.
-    public func selection(in items: [Finding]) -> (count: Int, bytes: Int64) {
-        let chosen = items.filter { !$0.isBlocked && selected.contains($0.id) }
+    public func selection(in scope: Scope) -> (count: Int, bytes: Int64) {
+        let chosen = selectedFindings(in: scope)
         return (chosen.count, chosen.reduce(0) { $0 + $1.size })
     }
 
@@ -166,9 +206,16 @@ public final class ScanViewModel {
         return Set(items.filter { $0.verdict == .recommended }.map(\.id))
     }
 
-    /// "Güvenli olanları seç": yalnızca önerilenler; büyük öğelerdeki seçim korunur.
-    public func selectRecommended() {
-        selected = recommended(smartFindings).union(selectedLargeFindings.map(\.id))
+    /// "Güvenli olanları seç": yalnızca sayfadaki önerilenler. Dosya sayfalarında hiçbir şey önerilmez.
+    public func selectRecommended(in scope: Scope = .smart) {
+        if case .files = scope { return }
+        let items = findings(in: scope)
+        selected.subtract(items.map(\.id))
+        selected.formUnion(recommended(items))
+    }
+
+    public func clearSelection(in scope: Scope) {
+        if case .files(let folder) = scope { files.clearSelection(in: folder) } else { selected.subtract(findings(in: scope).map(\.id)) }
     }
 
     /// Korunan öğe seçilemez.
@@ -192,7 +239,11 @@ public final class ScanViewModel {
     public func startScan() {
         guard phase != .scanning, phase != .cleaning else { return }
         phase = .scanning
-        scanTask = Task { await scan() }
+        scanTask = Task {
+            await scan()
+            // Temizlenebilirler hemen görünür; ev klasörünün ölçümü ardından arka planda sürer.
+            if phase == .ready { files.start() }
+        }
     }
 
     public func cancelScan() { scanTask?.cancel() }
@@ -207,9 +258,7 @@ public final class ScanViewModel {
         let raw = await engine.scan(ctx, gate: gate)
         if Task.isCancelled { phase = findings.isEmpty ? .idle : before; return }
         let result = withoutTrashed(raw, since: mark)
-        let keptLarge = findings.filter { $0.category == .large }
-        findings = RuleEngine.reconcileLarge(result + keptLarge, threshold: largeThresholdBytes)
-            .sorted { $0.size > $1.size }
+        findings = result
         selected = recommended(result)
         record(FindingCategory.allCases.filter { $0 != .large }, ctx.log)
         phase = .ready
@@ -219,7 +268,7 @@ public final class ScanViewModel {
     private var gate: SafetyGate { SafetyGate(home: home, excludedPaths: Set(settings.excludedPaths)) }
 
     private func scanContext(roots: [URL]) -> RuleContext {
-        RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths), largeThreshold: largeThresholdBytes)
+        RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths))
     }
 
     /// Ev klasörü içindeki kökler; aynı klasör farklı yazımlarla eklenmişse bir kez.
@@ -231,25 +280,27 @@ public final class ScanViewModel {
     }
 
     private func withoutTrashed(_ items: [Finding], since mark: Int) -> [Finding] {
-        let gone = Set(trashLog[mark...])
-        return gone.isEmpty ? items : items.filter { !gone.contains($0.id) }
+        Self.without(trashLog[mark...].map { ($0, 0) }, items)
+    }
+
+    /// Taşınanları ve içindekileri listeden düşürür; içinden bir şey taşınan öğenin boyutunu küçültür.
+    private static func without(_ gone: [(path: String, bytes: Int64)], _ items: [Finding]) -> [Finding] {
+        gone.isEmpty ? items : items.compactMap { f in
+            if gone.contains(where: { f.id == $0.path || f.id.hasPrefix($0.path + "/") }) { return nil }
+            var f = f
+            f.size = max(0, f.size - gone.filter { $0.path.hasPrefix(f.id + "/") }.reduce(0) { $0 + $1.bytes })
+            return f
+        }
     }
 
     /// Ekrandaki birimle aynı (ondalık): "1 GB" tam 1.000.000.000 bayttır. Ayar eski sürümlerle aynı sayıyı saklar.
-    private var largeThresholdBytes: Int64 {
+    var largeThresholdBytes: Int64 {
         let mb = Int64(max(100, settings.largeItemThresholdMB))
         return mb >= 1024 ? mb / 1024 * 1_000_000_000 : mb * 1_000_000
     }
 
-    public func startLargeScan() {
-        guard !isLargeScanning else { return }
-        isLargeScanning = true
-        largeTask = Task { await scanLarge() }
-    }
-
     public func startCategoryScan(_ c: FindingCategory) {
         guard categoryScanning == nil else { return }
-        if c == .large { startLargeScan(); return }
         categoryScanning = c
         categoryTask = Task { await scanCategory(c) }
     }
@@ -258,7 +309,6 @@ public final class ScanViewModel {
 
     /// Yalnızca bir kategoriyi yeniden tarar; diğer kategorilerin bulguları ve seçimleri korunur.
     public func scanCategory(_ c: FindingCategory) async {
-        if c == .large { await scanLarge(); return }
         categoryScanning = c
         defer { categoryScanning = nil }
         let ctx = scanContext(roots: scanRoots())
@@ -268,31 +318,12 @@ public final class ScanViewModel {
         let result = withoutTrashed(raw, since: mark)
         let old = Set(findings.filter { $0.category == c }.map(\.id))
         let others = findings.filter { $0.category != c }
-        findings = RuleEngine.reconcileLarge(others + result, threshold: largeThresholdBytes).sorted { $0.size > $1.size }
+        findings = (others + result).sorted { $0.size > $1.size }
         selected.subtract(old)
         selected.formUnion(recommended(result))
         selected.formIntersection(Set(findings.map(\.id)))
         record([c], ctx.log)
         if phase == .idle { phase = .ready }
-    }
-
-    public func cancelLargeScan() { largeTask?.cancel() }
-
-    /// Ev dizinindeki büyük öğeler; akıllı taramadan bağımsız, sonuçlar mevcut listeye eklenir.
-    public func scanLarge() async {
-        isLargeScanning = true
-        defer { isLargeScanning = false }
-        let ctx = scanContext(roots: [])
-        let mark = trashLog.count
-        let raw = await largeEngine.scan(ctx, gate: gate)
-        if Task.isCancelled { return }
-        let result = withoutTrashed(raw, since: mark)
-        let others = findings.filter { $0.category != .large }
-        findings = RuleEngine.reconcileLarge(others + result.filter { $0.category == .large }, threshold: largeThresholdBytes)
-            .sorted { $0.size > $1.size }
-        selected.formIntersection(Set(findings.map(\.id)))
-        largeScanned = true
-        record([.large], ctx.log)
     }
 
     /// AI düğmesinin neden kapalı olduğu; kullanılabilirse nil.
@@ -304,8 +335,8 @@ public final class ScanViewModel {
         if !settings.aiEnabled { return "AI desteği kapalı. Ayarlar → AI'dan aç ya da bağlantı testini başarıyla çalıştır." }
         if settings.activeProfile == nil { return "Aktif AI profili seçilmemiş. Ayarlar → AI → Aktif profil'den seç." }
         if single { return nil }
-        if scoped(scope).isEmpty { return "Önce bir tarama yap; AI taranan öğeleri değerlendirir." }
-        if AIScorer.candidates(from: scoped(scope)).isEmpty { return "AI'ın değerlendireceği belirsiz öğe yok; hepsi kural tarafından biliniyor. Tek bir öğe için kartındaki \"AI'a sor\"u kullanabilirsin." }
+        if findings(in: scope).isEmpty { return "Önce bir tarama yap; AI taranan öğeleri değerlendirir." }
+        if AIScorer.candidates(from: findings(in: scope)).isEmpty { return "AI'ın değerlendireceği belirsiz öğe yok; hepsi kural tarafından biliniyor. Tek bir öğe için kartındaki \"AI'a sor\"u kullanabilirsin." }
         return nil
     }
 
@@ -317,7 +348,7 @@ public final class ScanViewModel {
 
     public func aiPrompt(in scope: Scope = .smart) -> AIPrompt? {
         guard settings.aiEnabled, settings.activeProfile != nil else { return nil }
-        let candidates = AIScorer.candidates(from: scoped(scope))
+        let candidates = AIScorer.candidates(from: findings(in: scope))
         return candidates.isEmpty ? nil : AIPrompt(findings: candidates, home: home)
     }
 
@@ -330,8 +361,9 @@ public final class ScanViewModel {
         let provider = ProviderFactory.make(profile: profile, apiKey: secrets.secret(for: profile.id) ?? "", http: http)
         do {
             let text = try await provider.complete(system: prompt.system, prompt: prompt.user)
-            let before = findings
-            findings = AIScorer.apply(try AIScorer.parse(text), to: findings, prompt: prompt)
+            let before = findings, verdicts = try AIScorer.parse(text)
+            findings = AIScorer.apply(verdicts, to: findings, prompt: prompt)
+            files.apply({ AIScorer.apply(verdicts, to: $0, prompt: prompt) }, to: prompt.indexedIDs)
             dropWorsened(since: before)
             aiStatus = "AI \(prompt.indexedIDs.count) öğeyi değerlendirdi."
         } catch {
@@ -340,18 +372,32 @@ public final class ScanViewModel {
         }
     }
 
-    public func dryRun(scope: Scope = .smart) -> DryRun {
-        Cleaner(gate: gate, trasher: trasher).preview(selected(in: scope))
+    /// AI yanıtından sonra gösterilecek öğeler.
+    public func findings(for prompt: AIPrompt) -> [Finding] {
+        let known = Dictionary(findings.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return prompt.indexedIDs.compactMap { id in known[id] ?? files.tree?.node(at: id).map(files.finding) }
     }
 
-    public func clean(scope: Scope = .smart) async {
+    public func dryRun(scope: Scope = .smart) -> DryRun {
+        Cleaner(gate: gate, trasher: trasher).preview(chosen(scope))
+    }
+
+    private func chosen(_ scope: Scope) -> [Finding] {
+        let items = selectedFindings(in: scope)
+        if case .files = scope { return items.map { files.withWarnings($0) } }
+        return items
+    }
+
+    /// `includingSynced` verilmezse iCloud ile eşitlenen öğeler atlanır: onlar diğer aygıtlardan da silinir.
+    public func clean(scope: Scope = .smart, includingSynced: Bool = false) async {
+        guard phase != .cleaning else { return }
         phase = .cleaning
-        let r = await Cleaner(gate: gate, trasher: trasher).clean(selected(in: scope))
+        let r = await Cleaner(gate: gate, trasher: trasher).clean(chosen(scope), includingSynced: includingSynced)
         report = r
-        let gone = Set(r.trashed.map(\.id))
-        trashLog += gone
-        findings.removeAll { gone.contains($0.id) }
-        selected.subtract(gone)
+        trashLog += r.trashed.map(\.id)
+        findings = Self.without(r.trashed.map { ($0.id, $0.size) }, findings)
+        selected.formIntersection(Set(findings.map(\.id)))
+        files.remove(r.trashed)
         phase = .done
         await refreshDisk()
     }
@@ -391,4 +437,11 @@ public final class ScanViewModel {
             return "Bağlantı başarısız: \(error.localizedDescription)"
         }
     }
+}
+
+/// Ayarlar tek yerde durur; dosya ağacı silme kuralını her zaman güncel hariç listesiyle kurar.
+@MainActor @Observable
+private final class SettingsBox {
+    var value: SettingsData
+    init(_ value: SettingsData) { self.value = value }
 }

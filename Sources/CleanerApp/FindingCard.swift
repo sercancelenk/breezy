@@ -35,7 +35,7 @@ struct FindingCard: View {
                         .font(.system(size: 12.5)).lineLimit(3)
                 }
                 if let why = finding.verdict.reason {
-                    Text(why).font(.system(size: 12.5, weight: .medium)).foregroundStyle(finding.verdict.tint).lineLimit(2)
+                    Text(why).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.textSecondary).lineLimit(2)
                 }
                 HStack(spacing: 6) {
                     VerdictPill(verdict: finding.verdict)

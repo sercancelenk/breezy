@@ -13,12 +13,9 @@ public struct RuleEngine: Sendable {
         impact: Impact(regeneration: .never, risk: .high,
                        note: "Cihazında olmayan veriler yalnızca bu yedekte olabilir; silinirse geri gelmez."))
 
-    /// Ağır ev dizini taraması; akıllı taramadan ayrı çalıştırılır.
-    public static func largeItems() -> RuleEngine { RuleEngine(rules: [LargeItemsRule()]) }
-
     public static func standard() -> RuleEngine {
         RuleEngine(rules: [
-            backupRule, InstallersRule(), DownloadsRule(), DocumentsRule(),
+            backupRule, InstallersRule(),
             ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew"],
                          confidence: .high, reason: "Uygulama önbelleği; uygulama yeniden oluşturur",
                          impact: .genericCache, knownApps: true),
@@ -76,7 +73,7 @@ public struct RuleEngine: Sendable {
             blocked.blockReason = denial.message
             return blocked
         }
-        return Self.dropNested(Self.reconcileLarge(allowed, threshold: context.largeThreshold))
+        return Self.dropNested(allowed)
             .sorted { $0.size > $1.size }
             .filter { seen.insert(DiskItemKey($0.url)).inserted }
     }
@@ -86,22 +83,5 @@ public struct RuleEngine: Sendable {
     static func dropNested(_ findings: [Finding]) -> [Finding] {
         let parents = findings.filter { !$0.isBlocked }.map { $0.url.path + "/" }
         return findings.filter { f in !parents.contains { f.url.path.hasPrefix($0) } }
-    }
-
-    /// Büyük öğe, başka bir bulgunun içindeyse düşer; başka bulguları içeriyorsa onların boyutu çıkarılır.
-    public static func reconcileLarge(_ findings: [Finding], threshold: Int64) -> [Finding] {
-        let others = findings.filter { $0.category != .large }
-        return findings.compactMap { f in
-            guard f.category == .large else { return f }
-            let p = f.url.path
-            if others.contains(where: { p == $0.url.path || p.hasPrefix($0.url.path + "/") }) { return nil }
-            let inner = others.filter { $0.url.path.hasPrefix(p + "/") }.reduce(Int64(0)) { $0 + $1.size }
-            guard inner > 0 else { return f }
-            let rest = f.size - inner
-            guard rest >= threshold else { return nil }
-            return Finding(url: f.url, size: rest, category: f.category, confidence: f.confidence,
-                           reason: f.reason, lastModified: f.lastModified, impact: f.impact,
-                           ruleConfidence: f.ruleConfidence, caution: f.caution, blockReason: f.blockReason, fileCount: f.fileCount)
-        }
     }
 }

@@ -51,9 +51,12 @@ struct DiskHero<Actions: View>: View {
 
     private func parts(_ disk: DiskUsage) -> [Part] {
         let clean = min(cleanable.bytes, disk.used)
+        // Ev klasörü ölçülmediyse kullanılan alan tek parça gösterilir. Ölçülemeyen kısım her zaman farktan bulunur.
+        let files = model.files.isScanning ? 0 : max(0, min((model.files.tree?.bytes ?? 0) - clean, disk.used - clean))
         return [
             Part(id: "Temizlenebilir", bytes: clean, color: Theme.mint),
-            Part(id: "Kullanılan", bytes: disk.used - clean, color: Theme.teal),
+            Part(id: "Dosyaların", bytes: files, color: Theme.amber),
+            Part(id: files > 0 ? "macOS, uygulamalar, ölçülemeyen" : "Kullanılan", bytes: disk.used - clean - files, color: Theme.teal),
             Part(id: "macOS açabilir", bytes: disk.purgeable, color: .white.opacity(0.45)),
             Part(id: "Boş", bytes: disk.free, color: .white.opacity(0.16)),
         ].filter { $0.bytes > 0 }
@@ -110,7 +113,7 @@ extension MenuSummary {
     func note(hasFDA: Bool) -> String? {
         switch state {
         case .partial: hasFDA ? "macOS bazı klasörleri okutmuyor" : "Tam Disk Erişimi eksik"
-        case .stale: scannedAt.map { "\($0.formatted(.relative(presentation: .named).locale(Locale(identifier: "tr_TR")))) tarandı" }
+        case .stale: scannedAt.map { "\($0.formatted(.relative(presentation: .named).locale(Format.locale))) tarandı" }
         default: nil
         }
     }

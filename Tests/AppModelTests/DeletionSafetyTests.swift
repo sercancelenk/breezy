@@ -17,7 +17,7 @@ import Cleaning
 }
 
 @MainActor private func selectedNames(_ m: ScanViewModel) -> Set<String> {
-    Set(m.selectedFindings.map { $0.url.lastPathComponent })
+    Set(m.selectedFindings().map { $0.url.lastPathComponent })
 }
 
 /// Geri gelmeyen veri tutan ya da tanınmayan hiçbir önbellek önceden seçilmez.

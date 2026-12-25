@@ -70,8 +70,6 @@ extension FindingCategory {
         case .large: "externaldrive.fill"
         case .backup: "iphone.gen3"
         case .installers: "arrow.down.app.fill"
-        case .downloads: "arrow.down.circle.fill"
-        case .documents: "doc.fill"
         }
     }
 
@@ -85,8 +83,6 @@ extension FindingCategory {
         case .large: Theme.coral
         case .backup: Theme.indigo
         case .installers: Theme.teal
-        case .downloads: Theme.blue
-        case .documents: Theme.amber
         }
     }
 }
@@ -259,11 +255,14 @@ struct ImpactPill: View {
 struct CheckCircle: View {
     let on: Bool
     var locked = false
+    /// İçinden bir şeyler seçili.
+    var mixed = false
 
     var body: some View {
         ZStack {
             if locked { Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textSecondary) }
             Circle().strokeBorder(on ? Color.clear : Theme.stroke, lineWidth: 2)
+            if mixed, !on, !locked { RoundedRectangle(cornerRadius: 2).fill(Theme.green).frame(width: 10, height: 3) }
             if on {
                 Circle().fill(Theme.green)
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
@@ -275,6 +274,8 @@ struct CheckCircle: View {
 }
 
 enum Format {
+    static let locale = Locale(identifier: "tr_TR")
+
     static func bytes(_ n: Int64) -> String {
         n == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
     }

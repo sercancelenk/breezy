@@ -5,6 +5,7 @@ import Safety
 public struct DryRun: Sendable, Equatable {
     public let allowed: [Finding]
     public let rejected: [Finding]
+    public var needsSyncConsent: Bool { allowed.contains(where: \.isSynced) }
     public var totalBytes: Int64 { allowed.reduce(0) { $0 + $1.size } }
 }
 
@@ -29,16 +30,25 @@ public struct Cleaner: Sendable {
     }
 
     public func preview(_ findings: [Finding]) -> DryRun {
-        DryRun(allowed: findings.filter { gate.isAllowed($0.url) },
-               rejected: findings.filter { !gate.isAllowed($0.url) })
+        var allowed: [Finding] = [], rejected: [Finding] = []
+        for var f in findings {
+            guard let denial = gate.denial(for: f.url) else { allowed.append(f); continue }
+            f.blockReason = denial.message
+            rejected.append(f)
+        }
+        return DryRun(allowed: allowed, rejected: rejected)
     }
 
-    public func clean(_ findings: [Finding]) async -> CleanReport {
+    public func clean(_ findings: [Finding], includingSynced: Bool = false) async -> CleanReport {
         var trashed: [Finding] = []
         var failures: [CleanReport.Failure] = []
         for f in findings {
             if let denial = gate.denial(for: f.url) {
                 failures.append(.init(finding: f, message: denial.message))
+                continue
+            }
+            if f.isSynced, !includingSynced {
+                failures.append(.init(finding: f, message: "iCloud ile eşitleniyor; ayrı onay vermediğin için bırakıldı."))
                 continue
             }
             do {

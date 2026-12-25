@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import TestSupport
+import CleanerCore
 @testable import DiskScanner
 
 private func scan(_ t: TempDir, floor: Int64 = 50_000) throws -> FolderNode {
@@ -115,7 +116,36 @@ private final class Seen: @unchecked Sendable {
     try t.file("Documents/film/a.mov", bytes: 200_000)
     try t.file("Documents/film/b.mov", bytes: 100_000)
     let root = try scan(t)
-    let after = root.removing([t.url.path + "/Documents/film/a.mov"])
+    let after = try #require(root.removing(t.url.path + "/Documents/film/a.mov"))
+    let small = try #require(root.removing(t.url.path + "/Documents/film/ufak.txt", bytes: 0))
+    #expect(small.bytes == root.bytes && root.removing(t.url.path) == nil)
     #expect(root.bytes - after.bytes >= 200_000 && after.files == root.files - 1)
     #expect(after.node(at: t.url.path + "/Documents/film")?.children.map(\.name) == ["b.mov"])
+}
+
+/// Tek tek tutulmayan küçük bir öğe taşınınca da üst klasörlerin toplamı doğru kalır.
+@Test func removingASmallItemShrinksTheRest() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Documents/a.mov", bytes: 200_000)
+    try t.file("Documents/k/b.txt", bytes: 20_000)
+    let root = try scan(t), docs = t.url.path + "/Documents"
+    let small = DirectorySizer.size(of: t.url.appendingPathComponent("Documents/k"))
+    let after = try #require(root.removing(docs + "/k", bytes: small))
+    #expect(after.bytes == root.bytes - small)
+    #expect(after.node(at: docs)?.restBytes == 0)
+}
+
+@Test func dailyFoldersStayInTheTreeEvenWhenSmall() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Desktop/not.txt", bytes: 100); try t.file("ufak/not.txt", bytes: 100)
+    #expect(try scan(t).children.map(\.name) == ["Desktop"])
+}
+
+@Test func nodesCarryTheIdentityOfTheMeasuredItem() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let f = try t.file("Documents/film/a.mov", bytes: 200_000)
+    let root = try scan(t)
+    for u in [f, f.deletingLastPathComponent()] {
+        #expect(root.node(at: u.path)?.inode == FileIdentity(of: u)?.inode)
+    }
 }

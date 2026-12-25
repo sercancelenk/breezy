@@ -13,30 +13,15 @@ struct RootView: View {
     @State private var aiNotice: String?
     @State private var hasFDA = true
 
-    private var visible: [Finding] {
-        switch filter {
-        case .all: model.smartFindings
-        case .category(let c): model.smartFindings.filter { $0.category == c }
-        case .large: model.largeFindings
-        case .apps: []
-        }
-    }
+    private var scope: ScanViewModel.Scope { filter.scope ?? .smart }
+    private var visible: [Finding] { model.findings(in: scope) }
 
     private var showComposer: Bool {
-        (model.phase == .ready || model.phase == .done) && !model.smartFindings.isEmpty
+        (model.phase == .ready || model.phase == .done) && !visible.isEmpty
     }
 
     private var busy: Bool {
         model.phase == .scanning || model.phase == .cleaning || model.categoryScanning != nil
-    }
-
-    private var channelTitle: String {
-        switch filter {
-        case .all: "Genel bakış"
-        case .category(let c): c.title
-        case .large: "Büyük öğeler"
-        case .apps: "Çalışan uygulamalar"
-        }
     }
 
     var body: some View {
@@ -46,27 +31,21 @@ struct RootView: View {
                 Theme.canvas.ignoresSafeArea()
                 if filter == .apps {
                     RunningAppsView()
-                } else if filter == .large {
-                    VStack(spacing: 0) {
-                        largeHero.padding(.horizontal, 24).padding(.top, 30)
-                        banners.padding(.horizontal, 24)
-                        largeContent
-                    }
-                    if !model.selectedLargeFindings.isEmpty || !model.largeFindings.isEmpty {
-                        composer(scope: .large).padding(.horizontal, 24).padding(.bottom, 18)
-                    }
+                } else if case .files(let folder) = scope {
+                    FilesPage(folder: folder, hasFDA: hasFDA, askAI: askAI) { banners.padding(.horizontal, 24) }
+                        .id(folder)
+                    composer.padding(.horizontal, 24).padding(.bottom, 18)
                 } else {
                     VStack(spacing: 0) {
                         hero.padding(.horizontal, 24).padding(.top, 30)
                         banners.padding(.horizontal, 24)
                         content
                     }
-                    if showComposer { composer(scope: .smart).padding(.horizontal, 24).padding(.bottom, 18) }
+                    if showComposer { composer.padding(.horizontal, 24).padding(.bottom, 18) }
                 }
             }
         }
-        .sheet(isPresented: $showConfirm) { ConfirmSheet(scope: filter == .large ? .large : .smart) }
-        .onChange(of: model.settings.largeItemThresholdMB) { model.saveSettings() }
+        .sheet(isPresented: $showConfirm) { ConfirmSheet(scope: scope) }
         .sheet(item: $aiPrompt) { AIPreviewSheet(prompt: $0) }
         .alert("AI kullanılamıyor", isPresented: Binding(get: { aiNotice != nil }, set: { if !$0 { aiNotice = nil } })) {
             Button("Ayarları aç") { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
@@ -93,7 +72,6 @@ struct RootView: View {
 
     /// Profil yoksa/kapalıysa nedenini söyler; uygunsa önizleme penceresini açar.
     private func askAI(_ finding: Finding?) {
-        let scope: ScanViewModel.Scope = filter == .large ? .large : .smart
         if let reason = model.aiUnavailableReason(single: finding != nil, scope: scope) { aiNotice = reason; return }
         aiPrompt = finding.flatMap { model.aiPrompt(for: $0) } ?? model.aiPrompt(in: scope)
     }
@@ -102,13 +80,13 @@ struct RootView: View {
 
     @ViewBuilder private var hero: some View {
         if case .category(let c) = filter {
-            pageHero(title: channelTitle, summary: model.summary(.category(c)), items: visible) {
+            PageHero(title: c.title, scope: scope, summary: model.summary(.category(c)), hasFDA: hasFDA) {
                 Button { model.startCategoryScan(c) } label: {
                     Label("Bu kategoriyi tara", systemImage: "magnifyingglass").lineLimit(1).fixedSize()
                 }
                 .buttonStyle(GlassButtonStyle()).disabled(busy)
                 .help("Yalnızca “\(c.title)” kategorisini tarar; diğer sonuçlar korunur")
-                aiButton
+                AIButton(scope: scope) { askAI(nil) }
             }
         } else {
             DiskHero {
@@ -118,42 +96,10 @@ struct RootView: View {
                               systemImage: "arrow.clockwise").lineLimit(1).fixedSize()
                     }
                     .buttonStyle(GlassButtonStyle()).disabled(busy)
-                    aiButton
+                    AIButton(scope: scope) { askAI(nil) }
                 }
             }
         }
-    }
-
-    private var aiButton: some View {
-        Button { askAI(nil) } label: { Label("AI ile iyileştir", systemImage: "sparkles").lineLimit(1).fixedSize() }
-            .buttonStyle(GlassButtonStyle()).disabled(model.aiRunning)
-            .help(model.aiUnavailableReason ?? "Belirsiz öğeleri AI ile değerlendir")
-    }
-
-    /// Sayfa başlığı, menü satırıyla aynı özeti yazar.
-    private func pageHero<Buttons: View>(title: String, summary: MenuSummary, items: [Finding],
-                                         @ViewBuilder buttons: () -> Buttons) -> some View {
-        let chosen = model.selection(in: items)
-        return ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.aurora)
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                    Text(summary.text)
-                        .font(.system(size: 40, weight: .heavy)).monospacedDigit().foregroundStyle(.white)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    Text(["\(summary.count) öğe", summary.note(hasFDA: hasFDA),
-                          chosen.count > 0 ? "\(chosen.count) seçili, \(Format.bytes(chosen.bytes))" : nil]
-                        .compactMap { $0 }.joined(separator: " • "))
-                        .font(.system(size: 13)).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-                }
-                Spacer(minLength: 12)
-                VStack(alignment: .trailing, spacing: 8) { buttons() }
-            }
-            .padding(.horizontal, 26)
-        }
-        .frame(height: 150)
-        .shadow(color: Theme.aubergine.opacity(0.35), radius: 22, y: 10)
     }
 
     // MARK: Bantlar
@@ -173,7 +119,7 @@ struct RootView: View {
                     }.buttonStyle(SoftButtonStyle())
                 }
             }
-            if let c = model.categoryScanning, c != .large {
+            if let c = model.categoryScanning {
                 banner(icon: "magnifyingglass", tint: Theme.blue, text: "“\(c.title)” taranıyor…") {
                     ProgressView().controlSize(.small)
                     Button("İptal") { model.cancelCategoryScan() }.buttonStyle(SoftButtonStyle())
@@ -223,10 +169,15 @@ struct RootView: View {
 
     // MARK: İçerik
 
+    private var notScanned: Bool {
+        if case .category(let c) = filter { return model.summary(.category(c)).state == .notScanned }
+        return model.summary(.overview).state == .notScanned && model.findings.isEmpty
+    }
+
     @ViewBuilder private var content: some View {
         switch model.phase {
-        case .idle where model.smartFindings.isEmpty:
-            emptyState(symbol: "externaldrive.badge.checkmark", title: "Henüz taranmadı",
+        case _ where model.phase != .scanning && model.phase != .cleaning && notScanned:
+            EmptyState(symbol: "externaldrive.badge.checkmark", title: "Henüz taranmadı",
                        message: "Gereksiz dosyaları bulmak için taramayı başlat.") {
                 if case .category(let c) = filter {
                     Button("“\(c.title)” kategorisini tara") { model.startCategoryScan(c) }.buttonStyle(AuroraButtonStyle())
@@ -246,7 +197,7 @@ struct RootView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
             if visible.isEmpty {
-                emptyState(symbol: "checkmark.circle.fill", title: "Temiz",
+                EmptyState(symbol: "checkmark.circle.fill", title: "Temiz",
                            message: "Burada önerilecek bir şey bulunamadı.") {
                     if case .category(let c) = filter {
                         Button("Sadece “\(c.title)” kategorisini tara") { model.startCategoryScan(c) }
@@ -302,109 +253,29 @@ struct RootView: View {
             .padding(.top, 10).padding(.leading, 4)
     }
 
-    private func emptyState<Action: View>(symbol: String, title: String, message: String,
-                                          @ViewBuilder action: () -> Action) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 92, height: 92).background(Theme.aurora, in: Circle())
-                .shadow(color: Theme.aubergine.opacity(0.4), radius: 18, y: 6)
-            Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.textPrimary)
-            Text(message).font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
-            action().padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
     // MARK: Mesaj kutusu (yüzen çubuk)
 
-    private func composer(scope: ScanViewModel.Scope) -> some View {
-        let count = scope == .smart ? model.selectedFindings.count : model.selectedLargeFindings.count
-        let bytes = scope == .smart ? model.selectedBytes : model.selectedLargeBytes
+    private var composer: some View {
+        let chosen = model.selection(in: scope)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(count) öğe seçili")
+                Text("\(chosen.count) öğe seçili")
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.textPrimary)
-                Text(Format.bytes(bytes))
+                Text(Format.bytes(chosen.bytes))
                     .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
-            if scope == .smart {
-                Button("Güvenli olanları seç") { model.selectRecommended() }.buttonStyle(SoftButtonStyle())
+            if case .files = scope {} else {
+                Button("Güvenli olanları seç") { model.selectRecommended(in: scope) }.buttonStyle(SoftButtonStyle())
             }
-            Button("Seçimi temizle") {
-                let mine = Set((scope == .smart ? model.smartFindings : model.largeFindings).map(\.id))
-                model.selected.subtract(mine)
-            }
-            .buttonStyle(SoftButtonStyle()).disabled(count == 0)
+            Button("Seçimi temizle") { model.clearSelection(in: scope) }
+                .buttonStyle(SoftButtonStyle()).disabled(chosen.count == 0)
             Button { showConfirm = true } label: { Label("Çöp Kutusu'na taşı", systemImage: "trash.fill") }
-                .buttonStyle(AuroraButtonStyle()).disabled(count == 0)
+                .buttonStyle(AuroraButtonStyle()).disabled(chosen.count == 0 || model.phase == .cleaning)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Theme.stroke, lineWidth: 1))
         .shadow(color: Theme.aubergine.opacity(0.18), radius: 18, y: 8)
-    }
-
-    // MARK: Büyük öğeler (ayrı kapsam)
-
-    private var thresholdLabel: String {
-        let mb = model.settings.largeItemThresholdMB
-        return mb >= 1024 ? "\(mb / 1024) GB" : "\(mb) MB"
-    }
-
-    private var largeHero: some View {
-        pageHero(title: "Büyük öğeler • \(thresholdLabel) ve üzeri", summary: model.summary(.large), items: model.largeFindings) {
-            if model.isLargeScanning {
-                Button { model.cancelLargeScan() } label: { Label("İptal", systemImage: "xmark").lineLimit(1).fixedSize() }
-                    .buttonStyle(GlassButtonStyle())
-            } else {
-                Button { model.startLargeScan() } label: {
-                    Label(model.largeScanned ? "Yeniden tara" : "Taramayı başlat", systemImage: "arrow.clockwise").lineLimit(1).fixedSize()
-                }
-                .buttonStyle(GlassButtonStyle()).disabled(model.phase == .cleaning)
-            }
-            HStack(spacing: 8) {
-                Menu {
-                    Picker("Eşik", selection: Bindable(model).settings.largeItemThresholdMB) {
-                        Text("100 MB").tag(100); Text("500 MB").tag(500)
-                        Text("1 GB").tag(1024); Text("5 GB").tag(5120)
-                    }
-                } label: { Label("Eşik: \(thresholdLabel)", systemImage: "slider.horizontal.3").lineLimit(1).fixedSize() }
-                    .menuStyle(.button).buttonStyle(GlassButtonStyle()).fixedSize()
-                    .disabled(model.isLargeScanning)
-                aiButton
-            }
-        }
-    }
-
-    @ViewBuilder private var largeContent: some View {
-        if model.isLargeScanning {
-            VStack(spacing: 14) {
-                ProgressView().controlSize(.large)
-                Text("Ev dizininde büyük öğeler aranıyor… (günlük klasörler önce, Library en son)")
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.textSecondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.largeFindings.isEmpty {
-            emptyState(symbol: model.largeScanned ? "checkmark.circle.fill" : "externaldrive.badge.magnifyingglass",
-                       title: model.largeScanned ? "Eşiğin üzerinde öğe yok" : "Henüz taranmadı",
-                       message: model.largeScanned
-                            ? "\(thresholdLabel) üzerinde klasör veya dosya bulunamadı."
-                            : "Ev dizininde \(thresholdLabel) üzerindeki klasör ve dosyaları bulur. Yaklaşık bir dakika sürebilir.") {
-                Button(model.largeScanned ? "Yeniden tara" : "Taramayı başlat") { model.startLargeScan() }
-                    .buttonStyle(AuroraButtonStyle())
-            }
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    Label("Hiçbiri otomatik seçilmez. Buradakiler kendi dosyaların olabilir; Çöp Kutusu'na taşıdıkların geri alınabilir.",
-                          systemImage: "hand.raised.fill")
-                        .font(.system(size: 12)).foregroundStyle(Theme.textSecondary).padding(.leading, 4)
-                    ForEach(model.largeFindings) { card($0) }
-                }
-                .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 130)
-            }
-        }
     }
 }

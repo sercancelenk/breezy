@@ -5,8 +5,19 @@ import CleanerCore
 enum SidebarFilter: Hashable {
     case all
     case category(FindingCategory)
+    case folder(UserFolder)
     case large
     case apps
+
+    var scope: ScanViewModel.Scope? {
+        switch self {
+        case .all: .smart
+        case .category(let c): .category(c)
+        case .folder(let f): .files(f)
+        case .large: .files(nil)
+        case .apps: nil
+        }
+    }
 }
 
 struct SidebarView: View {
@@ -24,15 +35,19 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     row(title: "Genel bakış", symbol: "sparkles", tint: Theme.coral, value: .all, line: DiskText.free(model.disk))
 
+                    header("DOSYALARIM")
+                    ForEach(UserFolder.allCases, id: \.self) { f in
+                        row(title: f.title, symbol: f.symbol, tint: Theme.blue, value: .folder(f),
+                            summary: model.summary(.folder(f)), showsCount: false)
+                    }
+                    row(title: "Büyük dosyalar", symbol: FindingCategory.large.symbol, tint: FindingCategory.large.tint,
+                        value: .large, summary: model.summary(.large))
+
                     ForEach(Self.groups, id: \.title) { g in
                         header(g.title)
                         ForEach(g.categories, id: \.self) { c in
                             row(title: c.title, symbol: c.symbol, tint: c.tint, value: .category(c),
                                 summary: model.summary(.category(c)))
-                        }
-                        if g.title == Self.filesGroup {
-                            row(title: "Büyük öğeler", symbol: FindingCategory.large.symbol, tint: FindingCategory.large.tint,
-                                value: .large, summary: model.summary(.large))
                         }
                     }
 
@@ -50,11 +65,9 @@ struct SidebarView: View {
         .background(Theme.sidebar.ignoresSafeArea())
     }
 
-    private static let filesGroup = "DOSYALARIM"
     private static let groups: [(title: String, categories: [FindingCategory])] = [
-        ("SİSTEM VE UYGULAMALAR", [.cache, .logs, .backup]),
+        ("SİSTEM VE UYGULAMALAR", [.cache, .logs, .installers, .backup]),
         ("GELİŞTİRİCİ", [.xcode, .devArtifact, .homebrew]),
-        (filesGroup, [.installers, .downloads, .documents]),
     ]
 
     private func header(_ title: String) -> some View {
@@ -86,7 +99,7 @@ struct SidebarView: View {
 
     /// `summary` verilirse satır altı durumdan birini gösterir; verilmezse `line` olduğu gibi yazılır.
     private func row(title: String, symbol: String, tint: Color, value: SidebarFilter,
-                     line: String = "", summary: MenuSummary? = nil) -> some View {
+                     line: String = "", summary: MenuSummary? = nil, showsCount: Bool = true) -> some View {
         let selected = filter == value
         let quiet = summary.map { $0.state == .notScanned } ?? false
         let note = summary?.note(hasFDA: hasFDA)
@@ -110,7 +123,7 @@ struct SidebarView: View {
                 Spacer(minLength: 4)
                 if summary?.state == .scanning {
                     ProgressView().controlSize(.small).tint(.white)
-                } else if let summary, summary.hasNumber, summary.count > 0 {
+                } else if let summary, showsCount, summary.hasNumber, summary.count > 0 {
                     Text("\(summary.count)")
                         .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 7).padding(.vertical, 2)
@@ -159,6 +172,16 @@ struct SidebarView: View {
                     .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
+        }
+    }
+}
+
+extension UserFolder {
+    var symbol: String {
+        switch self {
+        case .documents: "doc.fill"
+        case .desktop: "menubar.dock.rectangle"
+        case .downloads: "arrow.down.circle.fill"
         }
     }
 }

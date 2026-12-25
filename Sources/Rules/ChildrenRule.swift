@@ -20,9 +20,11 @@ struct ChildrenRule: Rule {
             let size = DirectorySizer.measure(url, cancel: cancel)
             context.log.record(size, category)
             guard size.bytes > 0 else { return [] }
+            let known = knownApps ? KnownApps.impact(forCacheAt: url) : nil
             return [Finding(url: url, size: size.bytes, category: category, confidence: confidence,
-                            reason: reason, lastModified: DirectorySizer.modificationDate(of: url),
-                            impact: (knownApps ? KnownApps.impact(forCacheAt: url) : nil) ?? impact,
+                            reason: known?.regeneration == .never ? "Önbellek, ama geri gelmeyen veri de tutuyor" : reason,
+                            lastModified: DirectorySizer.modificationDate(of: url),
+                            impact: known ?? impact,
                             fileCount: size.files)]
         }
     }

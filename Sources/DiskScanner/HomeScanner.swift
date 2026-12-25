@@ -44,10 +44,10 @@ private final class Job {
     var node: FolderNode
     var links: [UInt64: Int64] = [:]
 
-    init(path: String, rel: String, depth: Int, parent: Job?, isWhole: Bool) {
+    init(path: String, rel: String, depth: Int, parent: Job?, isWhole: Bool, inode: UInt64) {
         self.path = path; self.rel = rel; self.depth = depth; self.parent = parent; self.isWhole = isWhole
         keepsChildren = parent.map { $0.keepsChildren && !$0.isWhole } ?? true
-        node = FolderNode(path: path, kind: .folder, bytes: 0, files: 0)
+        node = FolderNode(path: path, kind: .folder, bytes: 0, files: 0, inode: inode)
     }
 }
 
@@ -56,6 +56,7 @@ private final class Run: @unchecked Sendable {
     private var stack: [Job] = []
     private var open = 1
     private(set) var result: FolderNode?
+    private let daily: Set<String>
     private let device: dev_t, floor: Int64, cancel: CancelFlag
     private let onNode: @Sendable (FolderNode, String) -> Void
 
@@ -65,8 +66,9 @@ private final class Run: @unchecked Sendable {
     private static let order = ["Desktop": 3, "Documents": 2, "Downloads": 1, "Library": -1]
 
     init(home: String, device: dev_t, floor: Int64, cancel: CancelFlag, onNode: @escaping @Sendable (FolderNode, String) -> Void) {
+        daily = Set(["Desktop", "Documents", "Downloads"].map { home + "/" + $0 })
         self.device = device; self.floor = floor; self.cancel = cancel; self.onNode = onNode
-        stack = [Job(path: home, rel: "", depth: 0, parent: nil, isWhole: false)]
+        stack = [Job(path: home, rel: "", depth: 0, parent: nil, isWhole: false, inode: 0)]
     }
 
     func work() {
@@ -85,6 +87,9 @@ private final class Run: @unchecked Sendable {
         }
     }
 
+    /// Menüde satırı olan klasörler küçükken de ağaçta kalır.
+    private func isDaily(_ path: String) -> Bool { daily.contains(path) }
+
     private func isWhole(name: String, rel: String, parent: Job, path: String) -> Bool {
         if name == ".git" || name == "node_modules" { return true }
         if parent.rel == Self.backups + "/Backup" { return true }
@@ -102,7 +107,7 @@ private final class Run: @unchecked Sendable {
         }
         defer { closedir(dir) }
         let fd = dirfd(dir)
-        var folders: [String] = [], names = Set<String>()
+        var folders: [(name: String, inode: UInt64)] = [], names = Set<String>()
         var own = FolderNode(path: job.path, kind: .folder, bytes: 0, files: 0)
         var links: [UInt64: Int64] = [:]
         var newest = Int.min
@@ -128,7 +133,8 @@ private final class Run: @unchecked Sendable {
                 if inCloud { own.cloudFiles += 1; own.cloudBytes += Int64(st.st_size) }
                 if bytes >= floor, job.keepsChildren {
                     let file = FolderNode(path: job.path + "/" + String(cString: raw), kind: .file, bytes: bytes,
-                                          newest: Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec)))
+                                          newest: Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec)),
+                                          cloudFiles: inCloud ? 1 : 0, cloudBytes: inCloud ? Int64(st.st_size) : 0, inode: UInt64(st.st_ino))
                     own.children.append(file)
                     if job.depth <= 1 { onNode(file, job.path) }
                 } else {
@@ -140,17 +146,17 @@ private final class Run: @unchecked Sendable {
                 let name = String(cString: raw)
                 if job.depth == 0, name == ".Trash" { continue }
                 if name == "objects" || name == "refs" { names.insert(name) }
-                folders.append(name)
+                folders.append((name, UInt64(st.st_ino)))
             default: break
             }
         }
         if newest > Int.min { own.newest = Date(timeIntervalSince1970: TimeInterval(newest)) }
         if names.count == 3 { job.isWhole = true }          // çıplak git deposu
-        if folders.contains(".git") { own.repositories = 1 }
-        var kids = folders.map { name in
+        if folders.contains(where: { $0.name == ".git" }) { own.repositories = 1 }
+        var kids = folders.map { name, inode in
             let rel = job.rel.isEmpty ? name : job.rel + "/" + name, path = job.path + "/" + name
             return Job(path: path, rel: rel, depth: job.depth + 1, parent: job,
-                       isWhole: isWhole(name: name, rel: rel, parent: job, path: path))
+                       isWhole: isWhole(name: name, rel: rel, parent: job, path: path), inode: inode)
         }
         if job.depth == 0 { kids.sort { Self.order[$0.rel, default: 0] < Self.order[$1.rel, default: 0] } }
         job.lock.withLock {
@@ -173,7 +179,7 @@ private final class Run: @unchecked Sendable {
             job.node.children += part.children
             job.node.restBytes += part.restBytes
             job.node.restCount += part.restCount
-        } else if part.bytes >= floor, job.keepsChildren, !job.isWhole {
+        } else if part.bytes >= floor || isDaily(part.path), job.keepsChildren, !job.isWhole {
             job.node.children.append(part)
         } else {
             job.node.restBytes += part.bytes; job.node.restCount += 1
@@ -193,12 +199,12 @@ private final class Run: @unchecked Sendable {
             if job.isWhole {
                 node = FolderNode(path: node.path, kind: .whole, bytes: node.bytes, files: node.files, newest: node.newest,
                                   unreadable: node.unreadable, cloudFiles: node.cloudFiles, cloudBytes: node.cloudBytes,
-                                  repositories: node.repositories)
+                                  repositories: node.repositories, inode: node.inode)
             } else {
                 node.children.sort { $0.bytes > $1.bytes }
             }
             guard let parent = job.parent else { result = node; break }
-            if job.depth <= 2, parent.keepsChildren, !parent.isWhole, node.bytes >= floor { onNode(node, parent.path) }
+            if job.depth <= 2, parent.keepsChildren, !parent.isWhole, node.bytes >= floor || isDaily(node.path) { onNode(node, parent.path) }
             parent.lock.withLock { merge(node, links: &job.links, into: parent) }
             job = parent
         }

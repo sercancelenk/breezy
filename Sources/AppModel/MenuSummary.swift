@@ -5,6 +5,7 @@ import CleanerCore
 public enum MenuItem: Hashable, Sendable {
     case overview
     case category(FindingCategory)
+    case folder(UserFolder)
     case large
 }
 
@@ -50,7 +51,7 @@ public extension FindingCategory {
     var isCleanable: Bool {
         switch self {
         case .cache, .logs, .homebrew, .xcode, .devArtifact, .installers: true
-        case .large, .backup, .downloads, .documents: false
+        case .large, .backup: false
         }
     }
 }

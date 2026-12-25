@@ -14,7 +14,7 @@ private func finding(_ url: URL, _ size: Int64) -> Finding {
     let ok = finding(t.url.appendingPathComponent("Library/Caches/a"), 10)
     let bad = finding(URL(fileURLWithPath: "/usr/lib"), 99)
     let run = Cleaner(gate: SafetyGate(home: t.url), trasher: StubTrasher()).preview([ok, bad])
-    #expect(run.allowed == [ok] && run.rejected == [bad] && run.totalBytes == 10)
+    #expect(run.allowed == [ok] && run.rejected.map(\.id) == [bad.id] && run.rejected[0].isBlocked && run.totalBytes == 10)
 }
 
 @Test func cleanReportsPartialFailuresWithoutStopping() async throws {

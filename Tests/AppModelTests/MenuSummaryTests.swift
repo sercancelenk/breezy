@@ -63,11 +63,12 @@ private struct SlowRule: Rule {
     try t.file("Library/Logs/a.log", bytes: 10_000)
     try t.file("Library/Caches/com.x/a", bytes: 20_000)
     try t.file("Downloads/eski.pdf", bytes: 50_000); try t.setModified("Downloads/eski.pdf", daysAgo: 200)
+    try t.file("Library/Application Support/MobileSync/Backup/abc/x", bytes: 30_000)
     let m = model(t)
     await m.scan()
     let rows = FindingCategory.allCases.filter(\.isCleanable).map { m.summary(.category($0)).bytes }.reduce(0, +)
     #expect(m.summary(.overview).bytes == rows)
-    #expect(m.summary(.category(.downloads)).bytes > 0 && rows < m.totalBytes)
+    #expect(m.summary(.category(.backup)).bytes > 0 && rows < m.totalBytes)
 }
 
 @MainActor @Test func trashedItemsLeaveTheRowAtOnce() async throws {
@@ -93,22 +94,28 @@ private struct SlowRule: Rule {
     let m = model(t)
     await m.scan()
     let logs = m.findings.filter { $0.category == .logs }
-    let chosen = m.selection(in: logs)
+    let chosen = m.selection(in: .category(.logs))
     #expect(chosen.count == 1 && chosen.bytes == logs[0].size && m.selected.count == 2)
 }
 
-@MainActor @Test func thresholdUsesTheSameUnitsAsTheScreen() async throws {
+@MainActor @Test func thresholdUsesTheSameUnitsAsTheScreen() throws {
     let t = try TempDir(); defer { t.remove() }
-    let box = ThresholdBox()
-    let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")), secrets: InMemorySecretStore(),
-                          engine: RuleEngine(rules: [box]), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"))
-    await m.scan()                                  // varsayılan 1024 = "1 GB"
+    let m = model(t)
+    #expect(m.largeThresholdBytes == 1_000_000_000)          // varsayılan 1024 = "1 GB"
     m.settings.largeItemThresholdMB = 500
-    await m.scan()
-    #expect(box.seen == [1_000_000_000, 500_000_000])
+    #expect(m.largeThresholdBytes == 500_000_000)
 }
 
-private final class ThresholdBox: Rule, @unchecked Sendable {
-    var seen: [Int64] = []
-    func scan(_ context: RuleContext) -> [Finding] { seen.append(context.largeThreshold); return [] }
+/// Kategori sayfasında yapılan seçim ve temizlik diğer kategorilere dokunmaz.
+@MainActor @Test func aCategoryPageOnlyTouchesItsOwnItems() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Library/Logs/a.log", bytes: 10_000)
+    try t.file("Library/Developer/Xcode/DerivedData/o", bytes: 20_000)
+    let m = model(t)
+    await m.scan()
+    m.clearSelection(in: .category(.logs))
+    #expect(m.selection(in: .category(.logs)).count == 0 && m.selection(in: .category(.xcode)).count == 1)
+    m.selectRecommended(in: .category(.logs))
+    await m.clean(scope: .category(.logs))
+    #expect(m.findings.map(\.category) == [.xcode] && m.selection(in: .smart).count == 1)
 }
