@@ -23,7 +23,7 @@ public enum DiskMonitor {
     /// Sonraki sürümlerde ayarlardan değiştirilebilecek.
     public static let defaultThreshold = 0.70
 
-    public struct Unavailable: Error {}
+    public struct Unavailable: Error { public init() {} }
 
     /// Ev klasörünün bulunduğu disk. Değer okunamazsa "dolu" değil, hata döner.
     public static func current(at url: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> DiskUsage {
