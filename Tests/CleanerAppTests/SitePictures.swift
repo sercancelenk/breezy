@@ -191,7 +191,7 @@ private func reserve(_ url: URL, _ size: Double) throws {
         await m.refreshDisk(); await m.scan(); await m.files.scan()
         return m
     }
-    let size = CGSize(width: 1280, height: 960)
+    let size = CGSize(width: 1120, height: 840)
     let path = { (rel: String) in home.path + "/" + rel }
     try reserve(home.appendingPathComponent("Documents/film/tatil-2024.mov"), 6.1)
     try reserve(home.appendingPathComponent("Documents/film/doğum-günü.mov"), 3.3)
