@@ -37,8 +37,8 @@ public struct Cleaner: Sendable {
         var trashed: [Finding] = []
         var failures: [CleanReport.Failure] = []
         for f in findings {
-            guard gate.isAllowed(f.url) else {
-                failures.append(.init(finding: f, message: "Güvenlik kontrolü reddetti"))
+            if let denial = gate.denial(for: f.url) {
+                failures.append(.init(finding: f, message: denial.message))
                 continue
             }
             do {

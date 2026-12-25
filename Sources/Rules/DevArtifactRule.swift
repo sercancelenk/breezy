@@ -40,6 +40,8 @@ struct DevArtifactRule: Rule {
         .init(dirName: "__pycache__", manifests: python, marker: nil, reason: "Python bytecode önbelleği",
               impact: Impact(regeneration: .automatic, risk: .minimal, note: "Python çalışırken bytecode dosyalarını yeniden üretir.")),
     ]
+    /// Klasörün kendi tarihi, içindeki dosyaların kullanımını göstermez.
+    static let ageCaution = "Bu projeyi en son ne zaman kullandığını kesin bilmiyoruz."
     static let skipNames: Set<String> = [".git", ".hg", ".svn", "Library", ".Trash", "Applications",
                                           ".idea", ".vscode", "site-packages"]
 
@@ -70,8 +72,9 @@ struct DevArtifactRule: Rule {
         var argv: [UnsafeMutablePointer<CChar>?] = [strdup(start.path), nil]
         defer { free(argv[0]) }
         // Sembolik bağlantılar FTS_SL olarak gelir ve takip edilmez.
-        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return [] }
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return [] }
         defer { fts_close(fts) }
+        let excluded = Set(context.excludedPaths.map(PathKey.foldName))
         var out: [Finding] = []
         var n = 0
         while let ent = fts_read(fts) {
@@ -81,7 +84,7 @@ struct DevArtifactRule: Rule {
             let url = URL(fileURLWithPath: String(cString: ent.pointee.fts_path), isDirectory: true)
             let name = url.lastPathComponent
             if Self.skipNames.contains(name) || name.hasSuffix(".app")
-                || context.excludedPaths.contains(where: { url.path == $0 || url.path.hasPrefix($0 + "/") }) {
+                || excluded.contains(PathKey.foldName(url.path)) {
                 fts_set(fts, ent, FTS_SKIP); continue
             }
             guard let p = Self.patterns.first(where: { $0.dirName == name }), p.matches(url) else {
@@ -102,6 +105,7 @@ struct DevArtifactRule: Rule {
         let confidence: Confidence = ageDays < 7 ? .low : ageDays < 30 ? .medium : .high
         let reason = ageDays < 7 ? pattern.reason + " (son 7 günde değişti)" : pattern.reason
         return Finding(url: url, size: size, category: .devArtifact, confidence: confidence,
-                       reason: reason, lastModified: mtime, impact: pattern.impact)
+                       reason: reason, lastModified: mtime, impact: pattern.impact,
+                       caution: Self.ageCaution)
     }
 }

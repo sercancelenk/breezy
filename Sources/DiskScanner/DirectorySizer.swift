@@ -1,7 +1,7 @@
 import Foundation
 
 public enum DirectorySizer {
-    /// POSIX `fts` ile ayrılmış (allocated) boyut; sembolik bağlantılar takip edilmez.
+    /// POSIX `fts` ile ayrılmış (allocated) boyut; sembolik bağlantılar takip edilmez, başka diske geçilmez.
     public static func size(of url: URL, cancel: CancelFlag? = nil) -> Int64 {
         var st = stat()
         guard lstat(url.path, &st) == 0 else { return 0 }
@@ -10,7 +10,7 @@ public enum DirectorySizer {
         guard kind == S_IFDIR else { return 0 }
         var argv: [UnsafeMutablePointer<CChar>?] = [strdup(url.path), nil]
         defer { free(argv[0]) }
-        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return 0 }
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return 0 }
         defer { fts_close(fts) }
         var total: Int64 = 0
         var n = 0

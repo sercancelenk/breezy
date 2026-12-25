@@ -4,16 +4,15 @@ import DiskScanner
 
 /// Eşiğin üzerindeki en iç (leaf-most) klasörleri ve büyük dosyaları listeler. Yalnızca yol ve boyuta bakar.
 struct LargeItemsRule: Rule {
-    static let skipNames: Set<String> = [".Trash", "node_modules"]
+    static let skipNames: Set<String> = [".Trash", "node_modules", ".git"]
     /// İçine bir seviye daha bakılan sarmalayıcılar; kendi çocukları ayrı iş birimi olur.
     static let transparent: Set<String> = [
         "Library", "Library/Application Support", "Library/Containers", "Library/Group Containers",
+        "Library/Application Support/MobileSync",
     ]
-    /// Paket (bundle) uzantıları: içi parçalanmadan tek öğe sayılır.
-    static let packageExtensions: Set<String> = [
-        "app", "photoslibrary", "sparsebundle", "vmwarevm", "pvm", "framework", "bundle", "plugin", "xcarchive",
-    ]
-    static let skipRelative: Set<String> = ["Library/Mobile Documents", "Library/Messages"]
+    static let skipRelative: Set<String> = ["Library/Mobile Documents", "Library/CloudStorage", "Library/Messages", "Library/Mail"]
+    /// Cihaz yedekleri tek parçadır; içinden dosya önerilmez.
+    static let backupsRelative = "Library/Application Support/MobileSync/Backup"
     static let userFolders: Set<String> = ["Documents", "Desktop", "Downloads", "Movies", "Music", "Pictures"]
 
     private struct Frame {
@@ -64,8 +63,9 @@ struct LargeItemsRule: Rule {
     private func walk(_ start: URL, _ t: Int64, _ home: URL, _ cancel: CancelFlag) -> [Finding] {
         var argv: [UnsafeMutablePointer<CChar>?] = [strdup(start.path), nil]
         defer { free(argv[0]) }
-        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return [] }
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return [] }
         defer { fts_close(fts) }
+        let backups = home.appendingPathComponent(Self.backupsRelative).path
         var stack: [Frame] = []
         var out: [Finding] = []
         var n = 0
@@ -77,7 +77,8 @@ struct LargeItemsRule: Rule {
             case FTS_D:
                 let name = (path as NSString).lastPathComponent
                 if Self.skipNames.contains(name) { fts_set(fts, ent, FTS_SKIP); continue }
-                if Self.packageExtensions.contains((name as NSString).pathExtension.lowercased()) {
+                if (path as NSString).deletingLastPathComponent == backups
+                    || FilePackage.isPackage(URL(fileURLWithPath: path, isDirectory: true)) {
                     fts_set(fts, ent, FTS_SKIP)
                     let size = DirectorySizer.size(of: URL(fileURLWithPath: path), cancel: cancel)
                     if !stack.isEmpty {

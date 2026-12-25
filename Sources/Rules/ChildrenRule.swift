@@ -23,7 +23,7 @@ struct ChildrenRule: Rule {
             guard size > 0 else { return [] }
             return [Finding(url: url, size: size, category: category, confidence: confidence,
                             reason: reason, lastModified: DirectorySizer.modificationDate(of: url),
-                            impact: (knownApps ? KnownApps.impact(forCacheNamed: url.lastPathComponent) : nil) ?? impact)]
+                            impact: (knownApps ? KnownApps.impact(forCacheAt: url) : nil) ?? impact)]
         }
     }
 }

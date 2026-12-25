@@ -79,3 +79,38 @@ import Cleaning
     await m.scan()
     #expect(m.findings.map { $0.url.pathComponents.suffix(2).joined(separator: "/") } == ["a/node_modules"])
 }
+
+/// Korunan öğe listede görünür, nedeni yazar ama seçilemez ve toplama girmez.
+@MainActor @Test func blockedParentIsShownWithItsReasonButCannotBeSelected() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Library/Caches/CocoaPods/keep/x.bin", bytes: 10_000)
+    let m = model(t, excluded: ["Library/Caches/CocoaPods/keep"])
+    await m.scan()
+    let f = try #require(m.findings.first)
+    #expect(f.isBlocked && f.verdict.reason?.contains("keep") == true)
+    m.toggle(f)
+    #expect(m.selected.isEmpty && m.totalBytes == 0)
+}
+
+/// AI güveni yükseltse bile kişisel olabilecek bir .dmg toplu seçime giremez.
+@MainActor @Test func aiCannotBringAnItemIntoTheRecommendedSelection() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Downloads/kasa.dmg", bytes: 10_000); try t.setModified("Downloads/kasa.dmg", daysAgo: 60)
+    let reply = #"{"content":[{"text":"[{\"i\":0,\"confidence\":\"high\",\"reason\":\"güvenli\"}]"}]}"#
+    let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
+                          secrets: InMemorySecretStore(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: reply))
+    await m.scan()
+    let profile = ProviderProfile.anthropic()
+    m.settings.profiles = [profile]; m.settings.activeProfileID = profile.id; m.settings.aiEnabled = true
+    await m.runAI(try #require(m.aiPrompt()))
+    #expect(m.findings.first?.confidence == .high)
+    m.selectRecommended()
+    #expect(m.selected.isEmpty)
+}
+
+@MainActor @Test func damagedSettingsAreReportedToTheUser() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try Data(#"{"excludedPaths":["/keep"],"appearance":"mor"}"#.utf8).write(to: t.url.appendingPathComponent("s.json"))
+    let m = model(t, excluded: [])
+    #expect(m.settingsNotice?.contains("bozuk") == true)
+}

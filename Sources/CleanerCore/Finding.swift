@@ -53,10 +53,16 @@ public struct Finding: Sendable, Identifiable, Hashable {
     public var reason: String
     public let lastModified: Date?
     public var impact: Impact
+    /// Kural öğeyi bulduysa ama önermek için kanıtı yoksa nedeni.
+    public var caution: String?
+    /// Dolu ise öğe silinemez: korunan ya da hariç tutulan bir yer içeriyor.
+    public var blockReason: String?
 
     public init(url: URL, size: Int64, category: FindingCategory, confidence: Confidence,
                 reason: String, lastModified: Date?, impact: Impact = .routine,
-                ruleConfidence: Confidence? = nil) {
+                ruleConfidence: Confidence? = nil, caution: String? = nil, blockReason: String? = nil) {
+        self.caution = caution
+        self.blockReason = blockReason
         self.ruleConfidence = ruleConfidence ?? confidence
         self.impact = impact
         self.url = url

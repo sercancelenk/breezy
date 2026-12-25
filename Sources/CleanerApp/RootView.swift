@@ -138,6 +138,11 @@ struct RootView: View {
 
     @ViewBuilder private var banners: some View {
         VStack(spacing: 6) {
+            if let notice = model.settingsNotice {
+                banner(icon: "gearshape.fill", tint: Theme.amber, text: notice) {
+                    Button("Tamam") { model.settingsNotice = nil }.buttonStyle(SoftButtonStyle())
+                }
+            }
             if !hasFDA {
                 banner(icon: "lock.shield.fill", tint: Theme.amber,
                        text: "Tam Disk Erişimi verilmedi; bazı klasörler taranamayabilir.") {
@@ -297,10 +302,7 @@ struct RootView: View {
             }
             Spacer()
             if scope == .smart {
-                Button("Güvenli olanları seç") {
-                    model.selected = Set(model.smartFindings.filter { $0.confidence == .high && $0.impact.preselectable }.map(\.id))
-                        .union(model.selectedLargeFindings.map(\.id))
-                }.buttonStyle(SoftButtonStyle())
+                Button("Güvenli olanları seç") { model.selectRecommended() }.buttonStyle(SoftButtonStyle())
             }
             Button("Seçimi temizle") {
                 let mine = Set((scope == .smart ? model.smartFindings : model.largeFindings).map(\.id))

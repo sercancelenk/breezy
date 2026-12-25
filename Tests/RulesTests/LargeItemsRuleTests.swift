@@ -48,7 +48,7 @@ private func scan(_ t: TempDir, threshold: Int64 = threshold) -> [Finding] {
     try t.file("Library/Application Support/MobileSync/Backup/abc/data.bin", bytes: 150_000)
     try t.file("proj/node_modules/x/y.bin", bytes: 150_000)
     let out = scan(t).map { $0.url.path }
-    #expect(out.contains { $0.hasSuffix("MobileSync/Backup/abc/data.bin") })
+    #expect(out.contains { $0.hasSuffix("MobileSync/Backup/abc") })
     #expect(!out.contains { $0.contains("node_modules") })
 }
 

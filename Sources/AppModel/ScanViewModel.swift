@@ -29,6 +29,8 @@ public final class ScanViewModel {
     /// Çöp Kutusu'na taşınan öğe kimlikleri; süren taramaların bayat sonuçlarını süzmek için.
     private var trashLog: [String] = []
     public var settings: SettingsData
+    /// Ayar dosyası kurtarıldıysa kullanıcıya gösterilecek açıklama.
+    public var settingsNotice: String?
 
     @ObservationIgnored private let store: SettingsStore
     @ObservationIgnored private let secrets: any SecretStore
@@ -43,7 +45,12 @@ public final class ScanViewModel {
                 http: any HTTPClient = URLSessionHTTPClient()) {
         self.store = store; self.secrets = secrets; self.engine = engine; self.largeEngine = largeEngine
         self.home = home; self.trasher = trasher; self.http = http
-        self.settings = store.load(home: home)
+        let loaded = store.loadReportingDamage(home: home)
+        self.settings = loaded.settings
+        if let copy = loaded.damagedCopy {
+            settingsNotice = "Ayar dosyan bozulmuştu. Okunabilen ayarları kurtardık ve eskisini \(copy.lastPathComponent) adıyla sakladık. Hariç tuttuğun yolları kontrol et."
+            try? store.save(loaded.settings)
+        }
     }
 
     public static func live() -> ScanViewModel {
@@ -77,15 +84,42 @@ public final class ScanViewModel {
             return items.isEmpty ? nil : (category: c, items: items)
         }
     }
-    public var selectedFindings: [Finding] { smartFindings.filter { selected.contains($0.id) } }
-    public var selectedLargeFindings: [Finding] { largeFindings.filter { selected.contains($0.id) } }
+    public var selectedFindings: [Finding] { smartFindings.filter { !$0.isBlocked && selected.contains($0.id) } }
+    public var selectedLargeFindings: [Finding] { largeFindings.filter { !$0.isBlocked && selected.contains($0.id) } }
     public var selectedBytes: Int64 { selectedFindings.reduce(0) { $0 + $1.size } }
     public var selectedLargeBytes: Int64 { selectedLargeFindings.reduce(0) { $0 + $1.size } }
-    public var totalBytes: Int64 { smartFindings.reduce(0) { $0 + $1.size } }
+    public var totalBytes: Int64 { smartFindings.reduce(0) { $0 + ($1.isBlocked ? 0 : $1.size) } }
     public var largeBytes: Int64 { largeFindings.reduce(0) { $0 + $1.size } }
 
     private func scoped(_ scope: Scope) -> [Finding] { scope == .smart ? smartFindings : largeFindings }
     private func selected(in scope: Scope) -> [Finding] { scope == .smart ? selectedFindings : selectedLargeFindings }
+
+    // MARK: Seçim
+
+    private static func recommended(_ items: [Finding]) -> Set<String> {
+        Set(items.filter { $0.verdict == .recommended }.map(\.id))
+    }
+
+    /// "Güvenli olanları seç": yalnızca önerilenler; büyük öğelerdeki seçim korunur.
+    public func selectRecommended() {
+        selected = Self.recommended(smartFindings).union(selectedLargeFindings.map(\.id))
+    }
+
+    /// Korunan öğe seçilemez.
+    public func toggle(_ finding: Finding) {
+        if selected.contains(finding.id) { selected.remove(finding.id) } else if !finding.isBlocked { selected.insert(finding.id) }
+    }
+
+    /// AI bir öğeyi kötüleştirdiyse seçimden düşer; kullanıcının önceden bilerek seçtikleri kalır.
+    private func dropWorsened(since before: [Finding]) {
+        let old = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for f in findings {
+            guard let o = old[f.id] else { continue }
+            if o.verdict == .recommended && f.verdict != .recommended || o.impact.preselectable && !f.impact.preselectable {
+                selected.remove(f.id)
+            }
+        }
+    }
 
     // MARK: Akış
 
@@ -102,21 +136,31 @@ public final class ScanViewModel {
         phase = .scanning
         report = nil
         aiStatus = nil
-        let homePath = home.standardizedFileURL.path
-        let roots = settings.scanRoots
-            .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
-            .filter { $0.path == homePath || $0.path.hasPrefix(homePath + "/") }
-        let ctx = RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths),
-                              largeThreshold: largeThresholdBytes)
+        let ctx = scanContext(roots: scanRoots())
         let mark = trashLog.count
-        let raw = await engine.scan(ctx, gate: SafetyGate(home: home))
+        let raw = await engine.scan(ctx, gate: gate)
         if Task.isCancelled { phase = findings.isEmpty ? .idle : before; return }
         let result = withoutTrashed(raw, since: mark)
         let keptLarge = findings.filter { $0.category == .large }
         findings = RuleEngine.reconcileLarge(result + keptLarge, threshold: largeThresholdBytes)
             .sorted { $0.size > $1.size }
-        selected = Set(result.filter { $0.confidence == .high && $0.impact.preselectable }.map(\.id))
+        selected = Self.recommended(result)
         phase = .ready
+    }
+
+    /// Güncel hariç listesiyle kurulur; taramadan sonra eklenen yol da korunur.
+    private var gate: SafetyGate { SafetyGate(home: home, excludedPaths: Set(settings.excludedPaths)) }
+
+    private func scanContext(roots: [URL]) -> RuleContext {
+        RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths), largeThreshold: largeThresholdBytes)
+    }
+
+    /// Ev klasörü içindeki kökler; aynı klasör farklı yazımlarla eklenmişse bir kez.
+    private func scanRoots() -> [URL] {
+        let homeKey = PathKey(home)
+        var seen = Set<PathKey>()
+        return settings.scanRoots.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
+            .filter { let key = PathKey($0); return key.isInside(homeKey) && seen.insert(key).inserted }
     }
 
     private func withoutTrashed(_ items: [Finding], since mark: Int) -> [Finding] {
@@ -146,21 +190,16 @@ public final class ScanViewModel {
         if c == .large { await scanLarge(); return }
         categoryScanning = c
         defer { categoryScanning = nil }
-        let homePath = home.standardizedFileURL.path
-        let roots = settings.scanRoots
-            .map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL }
-            .filter { $0.path == homePath || $0.path.hasPrefix(homePath + "/") }
-        let ctx = RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths),
-                              largeThreshold: largeThresholdBytes)
+        let ctx = scanContext(roots: scanRoots())
         let mark = trashLog.count
-        let raw = await engine.scan(ctx, gate: SafetyGate(home: home), categories: [c])
+        let raw = await engine.scan(ctx, gate: gate, categories: [c])
         if Task.isCancelled { return }
         let result = withoutTrashed(raw, since: mark)
         let old = Set(findings.filter { $0.category == c }.map(\.id))
         let others = findings.filter { $0.category != c }
         findings = RuleEngine.reconcileLarge(others + result, threshold: largeThresholdBytes).sorted { $0.size > $1.size }
         selected.subtract(old)
-        selected.formUnion(result.filter { $0.confidence == .high && $0.impact.preselectable }.map(\.id))
+        selected.formUnion(Self.recommended(result))
         selected.formIntersection(Set(findings.map(\.id)))
         if phase == .idle { phase = .ready }
     }
@@ -171,9 +210,9 @@ public final class ScanViewModel {
     public func scanLarge() async {
         isLargeScanning = true
         defer { isLargeScanning = false }
-        let ctx = RuleContext(home: home, excludedPaths: Set(settings.excludedPaths), largeThreshold: largeThresholdBytes)
+        let ctx = scanContext(roots: [])
         let mark = trashLog.count
-        let raw = await largeEngine.scan(ctx, gate: SafetyGate(home: home))
+        let raw = await largeEngine.scan(ctx, gate: gate)
         if Task.isCancelled { return }
         let result = withoutTrashed(raw, since: mark)
         let others = findings.filter { $0.category != .large }
@@ -218,8 +257,9 @@ public final class ScanViewModel {
         let provider = ProviderFactory.make(profile: profile, apiKey: secrets.secret(for: profile.id) ?? "", http: http)
         do {
             let text = try await provider.complete(system: prompt.system, prompt: prompt.user)
+            let before = findings
             findings = AIScorer.apply(try AIScorer.parse(text), to: findings, prompt: prompt)
-            selected.subtract(findings.filter { !$0.impact.preselectable }.map(\.id))
+            dropWorsened(since: before)
             aiStatus = "AI \(prompt.indexedIDs.count) öğeyi değerlendirdi."
         } catch {
             aiError = error.localizedDescription
@@ -228,12 +268,12 @@ public final class ScanViewModel {
     }
 
     public func dryRun(scope: Scope = .smart) -> DryRun {
-        Cleaner(gate: SafetyGate(home: home), trasher: trasher).preview(selected(in: scope))
+        Cleaner(gate: gate, trasher: trasher).preview(selected(in: scope))
     }
 
     public func clean(scope: Scope = .smart) async {
         phase = .cleaning
-        let r = await Cleaner(gate: SafetyGate(home: home), trasher: trasher).clean(selected(in: scope))
+        let r = await Cleaner(gate: gate, trasher: trasher).clean(selected(in: scope))
         report = r
         let gone = Set(r.trashed.map(\.id))
         trashLog += gone

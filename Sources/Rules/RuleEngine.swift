@@ -65,21 +65,27 @@ public struct RuleEngine: Sendable {
             for await r in group { acc += r }
             return acc
         }
-        var seen = Set<String>()
-        let allowed = all.filter { f in
-            (categories?.contains(f.category) ?? true) && gate.isAllowed(f.url) && !context.excludedPaths.contains { f.url.path == $0 || f.url.path.hasPrefix($0 + "/") }
+        var seen = Set<PathKey>()
+        let gate = gate.excluding(context.excludedPaths)
+        let allowed: [Finding] = all.compactMap { f in
+            guard categories?.contains(f.category) ?? true else { return nil }
+            guard let denial = gate.denial(for: f.url) else { return f }
+            // İçinde korunan bir yer olan öğe listede kalır; kullanıcı neden silinemediğini görür.
+            guard denial.isAboutContents else { return nil }
+            var blocked = f
+            blocked.blockReason = denial.message
+            return blocked
         }
         return Self.dropNested(Self.reconcileLarge(allowed, threshold: context.largeThreshold))
             .sorted { $0.size > $1.size }
-            .filter { seen.insert($0.id).inserted }
+            .filter { seen.insert(PathKey($0.url)).inserted }
     }
 
     /// Başka bir bulgunun içinde kalan bulgular düşer; aksi halde aynı bayt iki kez sayılır.
+    /// Silinemeyen üst öğenin içindekiler kalır, tek tek seçilebilirler.
     static func dropNested(_ findings: [Finding]) -> [Finding] {
-        let paths = findings.map(\.url.path)
-        return findings.enumerated().compactMap { i, f in
-            paths.enumerated().contains { j, p in j != i && f.url.path.hasPrefix(p + "/") } ? nil : f
-        }
+        let parents = findings.filter { !$0.isBlocked }.map { $0.url.path + "/" }
+        return findings.filter { f in !parents.contains { f.url.path.hasPrefix($0) } }
     }
 
     /// Büyük öğe, başka bir bulgunun içindeyse düşer; başka bulguları içeriyorsa onların boyutu çıkarılır.
@@ -95,7 +101,7 @@ public struct RuleEngine: Sendable {
             guard rest >= threshold else { return nil }
             return Finding(url: f.url, size: rest, category: f.category, confidence: f.confidence,
                            reason: f.reason, lastModified: f.lastModified, impact: f.impact,
-                           ruleConfidence: f.ruleConfidence)
+                           ruleConfidence: f.ruleConfidence, caution: f.caution, blockReason: f.blockReason)
         }
     }
 }
