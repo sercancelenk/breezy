@@ -2,7 +2,8 @@
 name: test
 on:
   push:
-    branches: [feat/first-stable]
+    # Yalnızca push: aynı commit için ayrıca pull_request koşusu açılmaz. Yayın denetimi main'deki yeşil koşuyu arar.
+    branches: [main, 'feat/**', 'fix/**', 'chore/**']
 permissions:
   contents: read
 concurrency:
