@@ -15,7 +15,8 @@ private struct StubRule: Rule {
 }
 
 private func finding(_ t: TempDir, _ name: String, _ size: Int64, _ c: Confidence) -> Finding {
-    Finding(url: t.url.appendingPathComponent("Library/Caches/\(name)"), size: size, category: .cache,
+    _ = try? t.file("Library/Caches/\(name)")          // silme anında öğe yerinde olmalı
+    return Finding(url: t.url.appendingPathComponent("Library/Caches/\(name)"), size: size, category: .cache,
             confidence: c, reason: "r", lastModified: nil)
 }
 
@@ -36,7 +37,7 @@ private func makeModel(_ t: TempDir, findings: [Finding], trasher: any Trasher =
     #expect(m.phase == .ready)
     #expect(m.findings.map(\.id) == [big.id, mid.id])
     #expect(m.selected == [big.id])
-    #expect(m.totalBytes == 500 && m.selectedBytes == 300)
+    #expect(m.totalBytes == 500 && m.selection(in: .smart).bytes == 300)
     let empty = makeModel(t, findings: [])
     await empty.scan()
     #expect(empty.phase == .ready && empty.findings.isEmpty)
@@ -47,7 +48,7 @@ private func makeModel(_ t: TempDir, findings: [Finding], trasher: any Trasher =
     let a = finding(t, "a", 10, .high), b = finding(t, "b", 20, .high)
     let m = makeModel(t, findings: [a, b], trasher: StubTrasher(failing: [b.url.path]))
     await m.scan()
-    await m.clean()
+    await m.clean(m.chosen())
     #expect(m.phase == .done)
     #expect(m.report?.trashed.map(\.id) == [a.id])
     #expect(m.report?.failures.map(\.finding.id) == [b.id])
@@ -76,6 +77,10 @@ private func makeModel(_ t: TempDir, findings: [Finding], trasher: any Trasher =
     #expect(m.aiError == nil)
 }
 
+@MainActor private func cleanSelection(_ m: ScanViewModel?) async {
+    if let m { await m.clean(m.chosen()) }
+}
+
 private final class Box: @unchecked Sendable { var model: ScanViewModel? }
 
 private struct HookHTTP: HTTPClient {
@@ -99,7 +104,7 @@ private struct FailingHTTP: HTTPClient {
     let med = finding(t, "m", 10, .medium), hi = finding(t, "h", 20, .high)
     let box = Box()
     let http = HookHTTP(reply: #"{"content":[{"text":"[{\"i\":0,\"confidence\":\"high\",\"reason\":\"ok\"}]"}]}"#) {
-        await box.model?.clean()
+        await cleanSelection(box.model)
     }
     let m = makeModel(t, findings: [med, hi], http: http)
     box.model = m
@@ -172,54 +177,6 @@ private struct RootsRule: Rule {
     let m = makeModel(t, findings: [archive, cache])
     await m.scan()
     #expect(m.selected == [cache.id])
-}
-
-private func largeFinding(_ t: TempDir, _ name: String, _ size: Int64) -> Finding {
-    Finding(url: t.url.appendingPathComponent("Other/\(name)"), size: size, category: .large, confidence: .low,
-            reason: "r", lastModified: nil,
-            impact: Impact(regeneration: .never, risk: .medium, note: "n", isGeneric: true))
-}
-
-@MainActor private func makeModel(_ t: TempDir, findings: [Finding], large: [Finding]) -> ScanViewModel {
-    ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                  secrets: InMemorySecretStore(),
-                  engine: RuleEngine(rules: [StubRule(findings: findings)]),
-                  largeEngine: RuleEngine(rules: [StubRule(findings: large)]),
-                  home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"))
-}
-
-@MainActor @Test func largeScanIsSeparateMergesAndNeverSelects() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    let cache = finding(t, "c", 100, .high)
-    let m = makeModel(t, findings: [cache], large: [largeFinding(t, "big", 5_000)])
-    await m.scanLarge()                       // akıllı tarama yapılmadan da çalışır
-    #expect(m.findings.map(\.category) == [.large] && m.selected.isEmpty && m.largeScanned)
-    #expect(m.phase == .idle)                 // akıllı tarama ayrı kapsam: durumu değişmez
-    await m.scan()                            // akıllı tarama büyük öğeleri silmez
-    #expect(Set(m.findings.map(\.category)) == [.cache, .large])
-    #expect(m.selected == [cache.id])
-    await m.scanLarge()                       // tekrar taramak eskisini değiştirir, çoğaltmaz
-    #expect(m.findings.filter { $0.category == .large }.count == 1)
-    #expect(!m.isLargeScanning)
-}
-
-@MainActor @Test func largeScanDropsItemsInsideSmartFindings() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    let cache = finding(t, "c", 100, .high)
-    let inner = Finding(url: cache.url.appendingPathComponent("deep"), size: 50, category: .large, confidence: .low,
-                        reason: "r", lastModified: nil)
-    let m = makeModel(t, findings: [cache], large: [inner])
-    await m.scan()
-    await m.scanLarge()
-    #expect(m.findings.map(\.id) == [cache.id])
-}
-
-@Test func standardEngineDoesNotWalkWholeHomeForLargeItems() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    try t.file("Other/blob/b.bin", bytes: 120_000)
-    let out = await RuleEngine.standard().scan(RuleContext(home: t.url, largeThreshold: 50_000),
-                                               gate: SafetyGate(home: t.url))
-    #expect(!out.contains { $0.category == .large })
 }
 
 @MainActor @Test func successfulConnectionTestActivatesAIImmediately() async throws {
@@ -302,86 +259,4 @@ private struct CategoryRule: Rule {
     #expect(Set(m.findings.map(\.id)) == [cache.id, log.id])
     #expect(m.selected == [log.id])           // yalnızca yeni taranan kategorinin güvenli öğeleri seçilir
     #expect(m.categoryScanning == nil)
-}
-
-private final class Gate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var calls = 0
-    private var released = false
-    func enter() -> Int { lock.withLock { calls += 1; return calls } }
-    func release() { lock.withLock { released = true } }
-    var isReleased: Bool { lock.withLock { released } }
-}
-
-private struct GatedLargeRule: Rule {
-    let item: Finding
-    let gate: Gate
-    func scan(_ context: RuleContext) -> [Finding] {
-        if gate.enter() >= 2 { while !gate.isReleased { usleep(1_000) } }
-        return [item]
-    }
-}
-
-@MainActor @Test func largeScanFinishingAfterCleanDoesNotResurrectTrashedItems() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    let big = largeFinding(t, "big", 5_000)
-    let gate = Gate()
-    let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(), engine: RuleEngine(rules: []),
-                          largeEngine: RuleEngine(rules: [GatedLargeRule(item: big, gate: gate)]),
-                          home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"))
-    await m.scanLarge()
-    m.selected = [big.id]
-    let second = Task { await m.scanLarge() }
-    while !m.isLargeScanning { await Task.yield() }
-    await m.clean(scope: .large)
-    gate.release()
-    await second.value
-    #expect(m.findings.isEmpty)
-}
-
-@MainActor private func scopedModel(_ t: TempDir, trasher: any Trasher = StubTrasher()) async -> (ScanViewModel, Finding, Finding) {
-    let cache = finding(t, "c", 100, .high)
-    let big = largeFinding(t, "big", 5_000)
-    let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(),
-                          engine: RuleEngine(rules: [StubRule(findings: [cache])]),
-                          largeEngine: RuleEngine(rules: [StubRule(findings: [big])]),
-                          home: t.url, trasher: trasher, http: StubHTTP(json: "{}"))
-    await m.scan()
-    await m.scanLarge()
-    return (m, cache, big)
-}
-
-@MainActor @Test func smartAndLargeScopesAreSeparate() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    let (m, cache, big) = await scopedModel(t)
-    m.selected = [cache.id, big.id]
-    #expect(m.smartFindings.map(\.id) == [cache.id] && m.largeFindings.map(\.id) == [big.id])
-    #expect(m.totalBytes == 100 && m.largeBytes == 5_000)
-    #expect(m.grouped.map(\.category) == [.cache])
-    #expect(m.selectedFindings.map(\.id) == [cache.id] && m.selectedLargeFindings.map(\.id) == [big.id])
-    #expect(m.selectedBytes == 100 && m.selectedLargeBytes == 5_000)
-}
-
-@MainActor @Test func cleaningOneScopeLeavesTheOthersSelectionAlone() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    let (m, cache, big) = await scopedModel(t)
-    m.selected = [cache.id, big.id]
-    #expect(m.dryRun(scope: .large).allowed.map(\.id) == [big.id])
-    await m.clean(scope: .large)
-    #expect(m.findings.map(\.id) == [cache.id] && m.selected == [cache.id])
-    let (m2, cache2, big2) = await scopedModel(t)
-    m2.selected = [cache2.id, big2.id]
-    await m2.clean()
-    #expect(m2.findings.map(\.id) == [big2.id] && m2.selected == [big2.id])
-}
-
-@MainActor @Test func aiPromptsAreScoped() async throws {
-    let t = try TempDir(); defer { t.remove() }
-    let (m, _, big) = await scopedModel(t)
-    let profile = ProviderProfile.anthropic()
-    m.settings.profiles = [profile]; m.settings.activeProfileID = profile.id; m.settings.aiEnabled = true
-    #expect(m.aiPrompt(in: .large)?.indexedIDs == [big.id])
-    #expect(m.aiPrompt()?.indexedIDs.contains(big.id) != true)
 }

@@ -15,15 +15,17 @@ struct ChildrenRule: Rule {
 
     func scan(_ context: RuleContext) -> [Finding] {
         let dir = context.home.appendingPathComponent(relativeDirectory, isDirectory: true)
-        guard let kids = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-        else { return [] }
-        return Parallel.map(kids) { url, cancel in
+        return Parallel.map(context.log.children(of: dir, category)) { url, cancel in
             guard !excluding.contains(url.lastPathComponent) else { return [] }
-            let size = DirectorySizer.size(of: url, cancel: cancel)
-            guard size > 0 else { return [] }
-            return [Finding(url: url, size: size, category: category, confidence: confidence,
-                            reason: reason, lastModified: DirectorySizer.modificationDate(of: url),
-                            impact: (knownApps ? KnownApps.impact(forCacheNamed: url.lastPathComponent) : nil) ?? impact)]
+            let size = DirectorySizer.measure(url, cancel: cancel)
+            context.log.record(size, category)
+            guard size.bytes > 0 else { return [] }
+            let known = knownApps ? KnownApps.impact(forCacheAt: url) : nil
+            return [Finding(url: url, size: size.bytes, category: category, confidence: confidence,
+                            reason: known?.regeneration == .never ? "Önbellek, ama geri gelmeyen veri de tutuyor" : reason,
+                            lastModified: DirectorySizer.modificationDate(of: url),
+                            impact: known ?? impact,
+                            fileCount: size.files, newest: size.newest)]
         }
     }
 }

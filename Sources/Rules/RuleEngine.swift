@@ -13,12 +13,9 @@ public struct RuleEngine: Sendable {
         impact: Impact(regeneration: .never, risk: .high,
                        note: "Cihazında olmayan veriler yalnızca bu yedekte olabilir; silinirse geri gelmez."))
 
-    /// Ağır ev dizini taraması; akıllı taramadan ayrı çalıştırılır.
-    public static func largeItems() -> RuleEngine { RuleEngine(rules: [LargeItemsRule()]) }
-
     public static func standard() -> RuleEngine {
         RuleEngine(rules: [
-            backupRule, InstallersRule(), DownloadsRule(), DocumentsRule(),
+            backupRule, InstallersRule(),
             ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew"],
                          confidence: .high, reason: "Uygulama önbelleği; uygulama yeniden oluşturur",
                          impact: .genericCache, knownApps: true),
@@ -65,37 +62,27 @@ public struct RuleEngine: Sendable {
             for await r in group { acc += r }
             return acc
         }
-        var seen = Set<String>()
-        let allowed = all.filter { f in
-            (categories?.contains(f.category) ?? true) && gate.isAllowed(f.url) && !context.excludedPaths.contains { f.url.path == $0 || f.url.path.hasPrefix($0 + "/") }
+        var seen = Set<DiskItemKey>()
+        let gate = gate.excluding(context.excludedPaths)
+        let allowed: [Finding] = all.compactMap { f in
+            guard categories?.contains(f.category) ?? true else { return nil }
+            var f = f
+            f.identity = FileIdentity(of: f.url)
+            guard let denial = gate.denial(for: f.url) else { return f }
+            // İçinde korunan bir yer olan öğe listede kalır; kullanıcı neden silinemediğini görür.
+            guard denial.isAboutContents else { return nil }
+            f.blockReason = denial.message
+            return f
         }
-        return Self.dropNested(Self.reconcileLarge(allowed, threshold: context.largeThreshold))
+        return Self.dropNested(allowed)
             .sorted { $0.size > $1.size }
-            .filter { seen.insert($0.id).inserted }
+            .filter { seen.insert(DiskItemKey($0.url)).inserted }
     }
 
     /// Başka bir bulgunun içinde kalan bulgular düşer; aksi halde aynı bayt iki kez sayılır.
+    /// Silinemeyen üst öğenin içindekiler kalır, tek tek seçilebilirler.
     static func dropNested(_ findings: [Finding]) -> [Finding] {
-        let paths = findings.map(\.url.path)
-        return findings.enumerated().compactMap { i, f in
-            paths.enumerated().contains { j, p in j != i && f.url.path.hasPrefix(p + "/") } ? nil : f
-        }
-    }
-
-    /// Büyük öğe, başka bir bulgunun içindeyse düşer; başka bulguları içeriyorsa onların boyutu çıkarılır.
-    public static func reconcileLarge(_ findings: [Finding], threshold: Int64) -> [Finding] {
-        let others = findings.filter { $0.category != .large }
-        return findings.compactMap { f in
-            guard f.category == .large else { return f }
-            let p = f.url.path
-            if others.contains(where: { p == $0.url.path || p.hasPrefix($0.url.path + "/") }) { return nil }
-            let inner = others.filter { $0.url.path.hasPrefix(p + "/") }.reduce(Int64(0)) { $0 + $1.size }
-            guard inner > 0 else { return f }
-            let rest = f.size - inner
-            guard rest >= threshold else { return nil }
-            return Finding(url: f.url, size: rest, category: f.category, confidence: f.confidence,
-                           reason: f.reason, lastModified: f.lastModified, impact: f.impact,
-                           ruleConfidence: f.ruleConfidence)
-        }
+        let parents = findings.filter { !$0.isBlocked }.map { $0.url.path + "/" }
+        return findings.filter { f in !parents.contains { f.url.path.hasPrefix($0) } }
     }
 }

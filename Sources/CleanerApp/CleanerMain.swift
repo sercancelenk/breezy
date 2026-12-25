@@ -2,10 +2,12 @@ import SwiftUI
 import AppModel
 import Preferences
 import DiskMonitor
+import DiskScanner
 
 @main
 enum Entry {
     static func main() {
+        CloudFiles.neverDownloadDuringScans()
         if CommandLine.arguments.contains(DiskAlert.checkArgument) {
             Task { await DiskAlert.checkAndNotify(); exit(0) }
             dispatchMain()
@@ -16,6 +18,7 @@ enum Entry {
 
 struct CleanerMain: App {
     @State private var model = ScanViewModel.live()
+    @State private var apps = AppsMonitor()
 
     init() { DiskAlert.setUp() }
 
@@ -23,6 +26,7 @@ struct CleanerMain: App {
         WindowGroup {
             RootView()
                 .environment(model)
+                .environment(apps)
                 .frame(minWidth: 1040, minHeight: 740)
                 .tint(Theme.violet)
                 .preferredColorScheme(model.settings.appearance.colorScheme)

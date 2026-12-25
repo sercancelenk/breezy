@@ -70,8 +70,6 @@ extension FindingCategory {
         case .large: "externaldrive.fill"
         case .backup: "iphone.gen3"
         case .installers: "arrow.down.app.fill"
-        case .downloads: "arrow.down.circle.fill"
-        case .documents: "doc.fill"
         }
     }
 
@@ -85,8 +83,6 @@ extension FindingCategory {
         case .large: Theme.coral
         case .backup: Theme.indigo
         case .installers: Theme.teal
-        case .downloads: Theme.blue
-        case .documents: Theme.amber
         }
     }
 }
@@ -195,6 +191,41 @@ struct ConfidencePill: View {
     }
 }
 
+extension Verdict {
+    var tint: Color {
+        switch self {
+        case .recommended: Theme.mint
+        case .manual: Theme.amber
+        case .blocked: Theme.textSecondary
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .recommended: "checkmark.circle.fill"
+        case .manual: "hand.raised.fill"
+        case .blocked: "lock.fill"
+        }
+    }
+}
+
+/// "Bunu silsem olur mu?" sorusunun kısa cevabı.
+struct VerdictPill: View {
+    let verdict: Verdict
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: verdict.symbol).foregroundStyle(verdict.tint)
+            Text(verdict.title)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(Theme.textPrimary)
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(verdict.tint.opacity(0.18), in: Capsule())
+        .help(verdict.reason ?? "Güvenle silinebilir; gerekirse kendiliğinden ya da tek komutla geri gelir.")
+    }
+}
+
 extension Impact {
     var tint: Color {
         if regeneration == .never || risk >= .high || userData { return Theme.coral }
@@ -223,10 +254,15 @@ struct ImpactPill: View {
 /// Seçim işareti gibi yuvarlak onay.
 struct CheckCircle: View {
     let on: Bool
+    var locked = false
+    /// İçinden bir şeyler seçili.
+    var mixed = false
 
     var body: some View {
         ZStack {
+            if locked { Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textSecondary) }
             Circle().strokeBorder(on ? Color.clear : Theme.stroke, lineWidth: 2)
+            if mixed, !on, !locked { RoundedRectangle(cornerRadius: 2).fill(Theme.green).frame(width: 10, height: 3) }
             if on {
                 Circle().fill(Theme.green)
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
@@ -238,8 +274,10 @@ struct CheckCircle: View {
 }
 
 enum Format {
+    static let locale = Locale(identifier: "tr_TR")
+
     static func bytes(_ n: Int64) -> String {
-        n == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
+        n == 0 ? "0 KB" : n.formatted(.byteCount(style: .file).locale(locale))
     }
 }
 

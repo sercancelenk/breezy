@@ -5,12 +5,25 @@ import CleanerCore
 enum SidebarFilter: Hashable {
     case all
     case category(FindingCategory)
+    case folder(UserFolder)
     case large
     case apps
+    case history
+
+    var scope: ScanViewModel.Scope? {
+        switch self {
+        case .all: .smart
+        case .category(let c): .category(c)
+        case .folder(let f): .files(f)
+        case .large: .files(nil)
+        case .apps, .history: nil
+        }
+    }
 }
 
 struct SidebarView: View {
     @Environment(ScanViewModel.self) private var model
+    @Environment(AppsMonitor.self) private var apps
     @Binding var filter: SidebarFilter
     let hasFDA: Bool
     @State private var showPrivacy = false
@@ -21,26 +34,29 @@ struct SidebarView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 6) {
-                    row(title: "Genel bakış", symbol: "sparkles", tint: Theme.coral,
-                        count: model.smartFindings.count, bytes: model.totalBytes, value: .all)
+                    row(title: "Genel bakış", symbol: "sparkles", tint: Theme.coral, value: .all, line: DiskText.free(model.disk))
+
+                    header("DOSYALARIM")
+                    ForEach(UserFolder.allCases, id: \.self) { f in
+                        row(title: f.title, symbol: f.symbol, tint: Theme.blue, value: .folder(f),
+                            summary: model.summary(.folder(f)), showsCount: false)
+                    }
+                    row(title: "Büyük dosyalar", symbol: FindingCategory.large.symbol, tint: FindingCategory.large.tint,
+                        value: .large, summary: model.summary(.large))
 
                     ForEach(Self.groups, id: \.title) { g in
                         header(g.title)
                         ForEach(g.categories, id: \.self) { c in
-                            let items = model.smartFindings.filter { $0.category == c }
-                            row(title: c.title, symbol: c.symbol, tint: c.tint, count: items.count,
-                                bytes: items.reduce(0) { $0 + $1.size }, value: .category(c))
-                        }
-                        if g.title == Self.filesGroup {
-                            row(title: "Büyük öğeler", symbol: FindingCategory.large.symbol, tint: FindingCategory.large.tint,
-                                count: model.largeFindings.count, bytes: model.largeBytes, value: .large,
-                                busy: model.isLargeScanning)
+                            row(title: c.title, symbol: c.symbol, tint: c.tint, value: .category(c),
+                                summary: model.summary(.category(c)))
                         }
                     }
 
                     header("ARAÇLAR")
-                    row(title: "Çalışan uygulamalar", symbol: "memorychip", tint: Theme.teal,
-                        count: 0, bytes: 0, value: .apps)
+                    row(title: "Çalışan uygulamalar", symbol: "memorychip", tint: Theme.teal, value: .apps,
+                        line: "\(apps.apps.count) uygulama açık")
+                    row(title: "Son temizlikler", symbol: "clock.arrow.circlepath", tint: Theme.green, value: .history,
+                        line: model.history.isEmpty ? "Henüz yok" : "\(model.history.count) temizlik, geri alabilirsin")
                 }
             }
 
@@ -52,11 +68,9 @@ struct SidebarView: View {
         .background(Theme.sidebar.ignoresSafeArea())
     }
 
-    private static let filesGroup = "DOSYALARIM"
     private static let groups: [(title: String, categories: [FindingCategory])] = [
-        ("SİSTEM VE UYGULAMALAR", [.cache, .logs, .backup]),
+        ("SİSTEM VE UYGULAMALAR", [.cache, .logs, .installers, .backup]),
         ("GELİŞTİRİCİ", [.xcode, .devArtifact, .homebrew]),
-        (filesGroup, [.installers, .downloads, .documents]),
     ]
 
     private func header(_ title: String) -> some View {
@@ -86,9 +100,12 @@ struct SidebarView: View {
         .padding(.leading, 6)
     }
 
-    private func row(title: String, symbol: String, tint: Color, count: Int, bytes: Int64,
-                     value: SidebarFilter, busy: Bool = false) -> some View {
+    /// `summary` verilirse satır altı durumdan birini gösterir; verilmezse `line` olduğu gibi yazılır.
+    private func row(title: String, symbol: String, tint: Color, value: SidebarFilter,
+                     line: String = "", summary: MenuSummary? = nil, showsCount: Bool = true) -> some View {
         let selected = filter == value
+        let quiet = summary.map { $0.state == .notScanned } ?? false
+        let note = summary?.note(hasFDA: hasFDA)
         return Button { filter = value } label: {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
@@ -98,25 +115,31 @@ struct SidebarView: View {
                     .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    if count > 0 {
-                        Text(Format.bytes(bytes)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                    HStack(spacing: 4) {
+                        if summary?.state == .clean { Image(systemName: "checkmark").foregroundStyle(Theme.mint) }
+                        if summary?.state == .partial { Image(systemName: "lock.fill").foregroundStyle(Theme.amber) }
+                        Text([summary?.text ?? line, note].compactMap { $0 }.joined(separator: " • ")).lineLimit(1)
                     }
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
+                    .opacity(summary?.state == .scanning ? 0.6 : 1)
                 }
-                Spacer()
-                if busy { ProgressView().controlSize(.small).tint(.white) }
-                if count > 0 {
-                    Text("\(count)")
+                Spacer(minLength: 4)
+                if summary?.state == .scanning {
+                    ProgressView().controlSize(.small).tint(.white)
+                } else if let summary, showsCount, summary.hasNumber, summary.count > 0 {
+                    Text("\(summary.count)")
                         .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Color(hex: 0xCD2553), in: Capsule())
                 }
             }
-            .foregroundStyle(.white.opacity(count > 0 || value == .all || value == .apps ? 1 : 0.5))
+            .foregroundStyle(.white.opacity(quiet && !selected ? 0.6 : 1))
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help([title, summary?.text ?? line, note].compactMap { $0 }.joined(separator: " • "))
         .animation(.easeOut(duration: 0.15), value: selected)
     }
 
@@ -152,6 +175,16 @@ struct SidebarView: View {
                     .foregroundStyle(.white)
             }
             .buttonStyle(.plain)
+        }
+    }
+}
+
+extension UserFolder {
+    var symbol: String {
+        switch self {
+        case .documents: "doc.fill"
+        case .desktop: "menubar.dock.rectangle"
+        case .downloads: "arrow.down.circle.fill"
         }
     }
 }

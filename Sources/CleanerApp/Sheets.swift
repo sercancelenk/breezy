@@ -6,67 +6,104 @@ import CleanerCore
 struct ConfirmSheet: View {
     @Environment(ScanViewModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    var scope: ScanViewModel.Scope = .smart
+    /// Ekran açılırkenki seçim; sonradan biten tarama bu listeyi değiştirmez.
+    let items: [Finding]
+    @State private var acceptsSync = false
+    /// Çöp Kutusu boşalınca hemen açılacak alan; ölçülene kadar nil.
+    @State private var reclaimable: Int64?
+    /// Bir uygulama kapanınca uyarılar yeniden hesaplanır.
+    @State private var closedApps = 0
 
     var body: some View {
-        let run = model.dryRun(scope: scope)
-        VStack(alignment: .leading, spacing: 14) {
+        let _ = closedApps
+        let run = model.dryRun(items), moving = run.movable(includingSynced: acceptsSync)
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "trash.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 42, height: 42).background(Theme.aurora, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Çöp Kutusu'na taşı").font(.system(size: 20, weight: .bold))
-                    Text("\(run.allowed.count) öğe • \(Format.bytes(run.totalBytes))")
+                    Text("\(moving.count) öğe • \(Format.bytes(moving.reduce(0) { $0 + $1.size }))")
                         .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
                 }
             }
-            Text("Öğeler silinmez, Çöp Kutusu'na taşınır ve oradan geri alınabilir. Alan, Çöp Kutusu'nu boşaltınca açılır.")
+            Text("Öğeler silinmez, Çöp Kutusu'na taşınır ve oradan geri alınabilir. " + space)
                 .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-            if !run.rejected.isEmpty {
-                Text("Güvenlik nedeniyle atlanacak: \(run.rejected.count) öğe")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.coral)
-            }
-            let risky = run.allowed.filter { $0.impact.regeneration == .never || $0.impact.risk >= .medium }
+            let risky = run.allowed.filter(Self.isRisky)
             if !risky.isEmpty {
-                Label("\(risky.count) öğe geri gelmeyebilir veya uygulamayı etkileyebilir; listede işaretli.",
-                      systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.amber)
+                Label("\(risky.count) öğe geri gelmeyebilir veya bir uygulamayı etkileyebilir.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
             }
             ScrollView {
                 VStack(spacing: 6) {
-                    ForEach(run.allowed) { f in
-                        HStack {
-                            if f.impact.regeneration == .never || f.impact.risk >= .medium {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(f.impact.tint)
-                            }
-                            Image(systemName: f.category.symbol).foregroundStyle(f.category.tint)
-                            Text(f.url.lastPathComponent).lineLimit(1)
-                            Spacer()
-                            Text(Format.bytes(f.size)).monospacedDigit().foregroundStyle(Theme.textSecondary)
-                        }
-                        .font(.system(size: 13))
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .card()
+                    ForEach(run.allowed) { row($0) }
+                    if !run.rejected.isEmpty {
+                        Text("Bunlar taşınmayacak").font(.system(size: 12, weight: .bold)).foregroundStyle(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                        ForEach(run.rejected) { row($0) }
                     }
                 }
                 .padding(2)
             }
-            .frame(height: 200)
+            .frame(height: 250)
+            if run.needsSyncConsent {
+                Toggle(isOn: $acceptsSync) {
+                    Text("iCloud ile eşitlenen öğeler diğer aygıtlarımdan da silinsin. Kapalıysa bu öğeler yerinde kalır.")
+                        .font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             HStack {
                 Spacer()
                 Button("İptal") { dismiss() }.buttonStyle(SoftButtonStyle()).keyboardShortcut(.cancelAction)
                 Button("Çöp Kutusu'na taşı") {
                     dismiss()
-                    Task { await model.clean(scope: scope) }
+                    Task { await model.clean(items, includingSynced: acceptsSync) }
                 }
                 .buttonStyle(AuroraButtonStyle())
                 .keyboardShortcut(.defaultAction)
-                .disabled(run.allowed.isEmpty)
+                .disabled(moving.isEmpty || !model.canClean)
             }
         }
         .padding(24)
-        .frame(width: 540)
+        .frame(width: 620)
         .background(Theme.canvas)
+        .task { reclaimable = await ScanViewModel.reclaimable(items) }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
+            closedApps += 1
+        }
+    }
+
+    private var space: String {
+        guard let reclaimable else { return "Çöp Kutusu'nu boşaltınca açılacak alan ölçülüyor…" }
+        return "Çöp Kutusu'nu boşaltınca en az \(Format.bytes(reclaimable)) hemen açılır."
+    }
+}
+
+private extension ConfirmSheet {
+    static func isRisky(_ f: Finding) -> Bool { f.impact.regeneration == .never || f.impact.risk >= .medium }
+
+    /// Tam yol yazılır: aynı adlı iki klasör karışmasın.
+    func row(_ f: Finding) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: f.isBlocked ? "lock.fill" : Self.isRisky(f) ? "exclamationmark.triangle.fill" : f.category.symbol)
+                .foregroundStyle(f.isBlocked ? Theme.textSecondary : Self.isRisky(f) ? f.impact.tint : f.category.tint).frame(width: 18)
+            VStack(alignment: .leading, spacing: 2) {
+                Text((f.url.path as NSString).abbreviatingWithTildeInPath).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                let notes = (f.blockReason.map { [$0] } ?? []) + f.warnings
+                ForEach(notes, id: \.self) { Text($0).font(.system(size: 12)).foregroundStyle(Theme.textSecondary) }
+            }
+            Spacer(minLength: 12)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Format.bytes(f.size)).monospacedDigit()
+                if let n = f.fileCount, n > 1 {
+                    Text("\(n.formatted(.number.locale(Format.locale))) dosya").font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                }
+            }
+        }
+        .font(.system(size: 13))
+        .opacity(f.isBlocked ? 0.6 : 1)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .card()
     }
 }
 
@@ -78,7 +115,7 @@ struct AIPreviewSheet: View {
 
     private enum Stage { case preview, running, answered }
 
-    private var answered: [Finding] { model.findings.filter { prompt.indexedIDs.contains($0.id) } }
+    private var answered: [Finding] { model.findings(for: prompt) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -184,7 +221,7 @@ struct PrivacySheet: View {
         ("trash.fill", "Kalıcı silme yok",
          "Seçtiklerin Çöp Kutusu'na taşınır ve oradan geri alınabilir. Her silmeden önce ne olacağı gösterilir."),
         ("checkmark.shield.fill", "Korunan alanlar",
-         "Ev dizini, Belgeler/Masaüstü/İndirilenler gibi kök klasörler, .ssh, .gnupg, Keychain, iCloud Drive ve Mesajlar hiçbir koşulda silinemez. Büyük öğeler ve geri gelmeyenler asla otomatik seçilmez."),
+         "Ev dizini, Belgeler/Masaüstü/İndirilenler gibi kök klasörler, .ssh, .gnupg, Keychain, iCloud Drive ve Mesajlar hiçbir koşulda silinemez. Büyük dosyalar ve geri gelmeyenler asla otomatik seçilmez."),
     ]
 
     var body: some View {

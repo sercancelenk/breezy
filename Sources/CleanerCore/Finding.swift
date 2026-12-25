@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FindingCategory: String, Sendable, Codable, CaseIterable {
-    case cache, logs, homebrew, xcode, devArtifact, large, backup, installers, downloads, documents
+    case cache, logs, homebrew, xcode, devArtifact, large, backup, installers
 
     public var title: String {
         switch self {
@@ -9,12 +9,10 @@ public enum FindingCategory: String, Sendable, Codable, CaseIterable {
         case .logs: "Log dosyaları"
         case .homebrew: "Homebrew önbelleği"
         case .xcode: "Xcode"
-        case .devArtifact: "Geliştirici artifact'ları"
-        case .large: "Büyük öğeler"
+        case .devArtifact: "Geliştirici çıktıları"
+        case .large: "Büyük dosyalar"
         case .backup: "Cihaz yedekleri"
         case .installers: "Kurulum dosyaları"
-        case .downloads: "Downloads"
-        case .documents: "Documents"
         }
     }
 }
@@ -45,7 +43,7 @@ public enum Confidence: Int, Sendable, Codable, Comparable {
 public struct Finding: Sendable, Identifiable, Hashable {
     public var id: String { url.path }
     public let url: URL
-    public let size: Int64
+    public var size: Int64
     public let category: FindingCategory
     public var confidence: Confidence
     /// Kuralın verdiği güven; AI bunun en fazla bir seviye üstüne çıkabilir (tekrar çalıştırmalarda da).
@@ -53,10 +51,29 @@ public struct Finding: Sendable, Identifiable, Hashable {
     public var reason: String
     public let lastModified: Date?
     public var impact: Impact
+    /// Kural öğeyi bulduysa ama önermek için kanıtı yoksa nedeni.
+    public var caution: String?
+    /// Dolu ise öğe silinemez: korunan ya da hariç tutulan bir yer içeriyor.
+    public var blockReason: String?
+    /// Onay ekranında ayrıca söylenmesi gerekenler.
+    public var warnings: [String] = []
+    /// iCloud ile eşitleniyor: silinirse diğer aygıtlardan da silinir.
+    public var isSynced = false
+    /// Klasörse içindeki dosya sayısı.
+    public var fileCount: Int?
+    /// Tarama anındaki kimliği ve içindeki en yeni dosyanın tarihi; silmeden hemen önce karşılaştırılır.
+    public var identity: FileIdentity?
+    public var newest: Date?
 
     public init(url: URL, size: Int64, category: FindingCategory, confidence: Confidence,
                 reason: String, lastModified: Date?, impact: Impact = .routine,
-                ruleConfidence: Confidence? = nil) {
+                ruleConfidence: Confidence? = nil, caution: String? = nil, blockReason: String? = nil, fileCount: Int? = nil,
+                identity: FileIdentity? = nil, newest: Date? = nil) {
+        self.identity = identity
+        self.newest = newest
+        self.fileCount = fileCount
+        self.caution = caution
+        self.blockReason = blockReason
         self.ruleConfidence = ruleConfidence ?? confidence
         self.impact = impact
         self.url = url

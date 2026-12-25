@@ -12,7 +12,7 @@ Verilerin bu Mac'ten çıkmaz.
 ![macOS 26](https://img.shields.io/badge/macOS-26-black?logo=apple)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?logo=swift)
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue)
-![Tests](https://img.shields.io/badge/tests-88%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-155%20passing-brightgreen)
 ![Privacy](https://img.shields.io/badge/telemetry-none-success)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
@@ -54,28 +54,29 @@ Breezy üç şeye odaklanır:
 - **Gizlilik:** Her şey yerelde. İsteğe bağlı AI yalnızca yol ve boyut görür ve her gönderimi sen onaylarsın.
 
 ## Özellikler
-- **Akıllı tarama (hızlı):** Önbellekler, loglar, Homebrew, Xcode, geliştirici artifact'ları (`node_modules`, `target`, `build`, `.gradle`, Python `venv`/`__pycache__`), iOS/iPad yedekleri, Downloads'taki kurulum dosyaları. Gerçek bir disk üzerinde ~6 sn.
-- **Büyük öğeler (ayrı bölüm, ev dizini):** Kenar çubuğunda **Keşfet → Büyük öğeler**; kendi taraması, eşiği, listesi, seçimi ve temizliği vardır, "Genel bakış" toplamlarına ve seçimine karışmaz.
-   Eşiğin (100 MB / 500 MB / **1 GB** / 5 GB) üzerindeki klasör ve dosyaları, kural bilmese bile bulur. Önce günlük klasörlerin (Belgeler, Masaüstü, İndirilenler…) taranır, `Library` en sona kalır. Hiçbiri otomatik seçilmez.
+- **Akıllı tarama:** Önbellekler, loglar, Homebrew, Xcode, geliştirici çıktıları (`node_modules`, `target`, `build`, `.gradle`, Python `venv`/`__pycache__`), iPhone/iPad yedekleri ve İndirilenler'deki kurulum dosyaları. Yalnızca güvenli olduğu bilinenler önerilir.
+- **Gerçek disk durumu:** Boş alan, dosyaların, temizlenebilir alan ve macOS'in gerektiğinde açabileceği alan ayrı ayrı gösterilir. Çöp Kutusu boşaltılınca gerçek fark söylenir.
+- **Belgeler, Masaüstü, İndirilenler ve Büyük dosyalar:** Ev klasörü tek geçişte ölçülür; her klasör içindeki her şeyin toplamını gösterir (`du` ile aynı). Klasörü tek satırda sil ya da açıp içinden seç. "90 günden eski" ve "1 yıldır değişmemiş" öğeler ayrı listelenir.
+   Büyük dosyalar sayfasında eşik 100 MB / 500 MB / **1 GB** / 5 GB. Hiçbiri kendiliğinden seçilmez; Fotoğraf kitaplığı, video kitaplığı ve git deposunun içi bölünmez.
 - **Gruplu kenar çubuğu:** Kategoriler *Sistem ve uygulamalar*, *Geliştirici*, *Dosyalarım* ve *Araçlar* altında toplanır. Genel taramadan sonra üstte kategori başına bulunan alan hap'leri görünür.
 - **Kategori bazlı tarama:** Kenar çubuğunda bir kategori seç → **"Bu kategoriyi tara"**; diğer sonuçlar ve seçimler korunur.
-- **Downloads ve Documents:** Downloads'ta 90 günden eski öğeler, Documents'ta 100 MB üstü ve 1 yıldır değişmemiş dosyalar listelenir. Kişisel veri sayılır, hiçbiri önceden seçilmez.
+- **Son temizlikler ve geri alma:** Taşınanlar listelenir ve tek düğmeyle eski yerine konur; orada başka bir öğe varsa üzerine yazılmaz.
 - **Disk dolu uyarısı:** Disk doluluğu %70'e ulaşırsa macOS bildirimi gönderir. Günde 3 kez (09:00, 14:00, 20:00) bir LaunchAgent kontrol eder, uygulama kapalıyken de çalışır. Tarama yapmaz, yalnızca sistemin toplam/kullanılan alan değerini okur.
 - **Çalışan uygulamalar:** Kenar çubuğunda **Araçlar → Çalışan uygulamalar**; en çok bellek kullanan uygulamaları listeler. **Kapat** uygulamadan nazikçe kapanmasını ister, **Zorla kapat** onay sonrası anında sonlandırır. Finder, Dock ve Breezy'nin kendisi listelenmez.
 - **"Silersen ne olur?" analizi:** Her bulguda geri gelme durumu (kendiliğinden / komutla / geri gelmez), risk ve açıklama. Bilinen uygulamalar için (JetBrains, Chrome, Spotify, Playwright, CocoaPods…) uygulamaya özel notlar.
 - **AI danışmanı (isteğe bağlı):** Toplu iyileştirme veya her kartta **"AI'a sor"**. Anthropic, OpenAI uyumlu (Ollama, LiteLLM, Azure…) veya şirket içi özel HTTP LLM.
-- **Güvenli temizlik:** Önce dry-run, sonra Çöp Kutusu'na taşıma. Geri alınabilir.
+- **Güvenli temizlik:** Onay ekranı tam yolu, dosya sayısını ve uyarıları gösterir. Her öğe taşınmadan hemen önce yeniden sınanır: değişmişse, uygulaması açıksa ya da içinde korunan bir yer varsa nedeni yazılarak atlanır. iCloud ile eşitlenenler ayrı onay ister.
 - **Modern arayüz:** Slack'ten esinlenen düzen; açık ve koyu mod (Ayarlar → Görünüm: Sistem / Açık / Koyu).
 
 ## Nasıl çalışır?
 ```
 Tara → Kurallar → Bulgular → (isteğe bağlı) AI görüşü → Sen seçersin → Önizleme → Güvenlik geçidi → Çöp Kutusu
 ```
-1. **Tara:** Kural motoru ev dizinindeki bilinen kalıpları paralel tarar (POSIX `fts`, çekirdek sayısı kadar iş parçacığı).
+1. **Tara:** Kural motoru bilinen yerleri, tek geçişli gezgin de bütün ev klasörünü paralel tarar. Başka disklere geçilmez, iCloud'daki dosyalar indirilmez.
 2. **Bulgular:** Her bulgu yol, boyut, kategori, güven, gerekçe ve etki bilgisi taşır.
-3. **Seç:** Yalnızca *yüksek güvenli* ve *geri gelen* öğeler önceden seçilir. Büyük öğeler, kullanıcı verisi ve geri gelmeyenler asla.
+3. **Seç:** Yalnızca güvenli olduğu bilinen ve geri gelen öğeler önceden seçilir. Kişisel dosyalar, tanınmayan önbellekler ve geri gelmeyenler asla.
 4. **Önizleme:** Onay penceresi tam listeyi ve riskli öğeleri vurgular.
-5. **Güvenlik geçidi:** `SafetyGate`, temizleme anında her öğeyi tekrar doğrular.
+5. **Son kontrol:** `SafetyGate` ve `Cleaner`, taşımadan hemen önce her öğenin yerini, kimliğini, içeriğini ve açık uygulamaları tekrar doğrular.
 6. **Çöp Kutusu:** `NSWorkspace.recycle`; alan, Çöp Kutusu'nu boşaltınca açılır.
 
 ## Gizlilik ve güvenlik
@@ -96,28 +97,27 @@ Yerel bir modelle (ör. Ollama) AI'ı kullanırsan **hiçbir veri Mac'inden çı
 ## Ne taranır? Kurallar
 | Kategori | Kaynak | Varsayılan güven |
 |---|---|---|
-| Uygulama önbellekleri | `~/Library/Caches/*` (Homebrew hariç) | Yüksek |
+| Uygulama önbellekleri | `~/Library/Caches/*` (Homebrew hariç) | Tanınan uygulamalar önerilir; tanınmayanlar ve geri gelmeyen veri tutanlar (ör. JetBrains) sana sorulur |
 | Log dosyaları | `~/Library/Logs/*` | Yüksek |
 | Homebrew | `~/Library/Caches/Homebrew` | Yüksek |
 | Xcode | DerivedData, CoreSimulator Caches (yüksek), iOS DeviceSupport (orta), Archives (**düşük**, geri gelmez) | değişir |
-| Geliştirici artifact'ları | `node_modules` (yanında `package.json`), `target` (`pom.xml`/`Cargo.toml`), `build` ve `.gradle` (gradle dosyaları), `venv`/`.venv` (`pyvenv.cfg` + manifest), `__pycache__` | Yaşa göre: <7 gün düşük, <30 gün orta, sonrası yüksek |
+| Geliştirici çıktıları | `node_modules` (yanında `package.json`), `target` (`pom.xml`/`Cargo.toml`), `build` ve `.gradle` (gradle dosyaları), `venv`/`.venv` (`pyvenv.cfg` + manifest), `__pycache__` | Sana sorulur; seçili gelmez (güven yaşa göre: <7 gün düşük, <30 gün orta, sonrası yüksek) |
 | Cihaz yedekleri | `Library/Application Support/MobileSync/Backup/*` | Orta (geri gelmez) |
 | Kurulum dosyaları | `~/Downloads` içinde `.dmg`, `.pkg`, `.iso`, `.ipsw` | Düşük/orta |
-| Downloads | `~/Downloads` üst düzey öğeleri, 90 günden eski (kurulum dosyaları hariç) | Düşük (kullanıcı verisi, seçili gelmez) |
-| Documents | `~/Documents` içinde 100 MB üstü ve 1 yıldır değişmemiş dosyalar | Düşük (kullanıcı verisi, seçili gelmez) |
-| Büyük öğeler | Ev dizininde eşiğin üstündeki en iç klasör ve dosyalar | Düşük (hiçbir zaman seçili değil) |
+| Belgeler, Masaüstü, İndirilenler | Klasörün bütün içeriği, büyükten küçüğe | Kişisel; hiçbir zaman seçili gelmez |
+| Büyük dosyalar | Ev klasöründe eşiği aşan dosya ve klasörler, iç içe olanlar bir kez | Hiçbir zaman seçili gelmez |
 
-Dev artifact taraması `Ayarlar → Tarama`'daki proje köklerinde yapılır (varsayılan: `Developer`, `development`, `Projects`, `workspace(s)`, `src`, `code`, `Documents`, `Desktop` içinden var olanlar). Hariç tutulan bir yolun altındaki her şey de hariç sayılır.
+Geliştirici çıktısı taraması `Ayarlar → Tarama`'daki proje köklerinde yapılır (varsayılan: `Developer`, `development`, `Projects`, `workspace(s)`, `src`, `code`, `Documents`, `Desktop` içinden var olanlar). Hariç tutulan bir yolun altındaki her şey de hariç sayılır.
 
 ## Güven seviyesi ve "silersen ne olur" analizi
 Bunlar iki ayrı sorudur:
 
-- **Güven (Yüksek / Orta / Düşük):** "Bu öğenin silinmesi güvenli mi?" Yüksek olanlar varsayılan seçili gelir; Düşük olanları dikkatle incele.
+- **Öneri (Önerilir / Sen karar ver / Korunuyor):** "Bunu silsem olur mu?" Yalnızca yüksek güvenli, tanınan ve geri gelen öğeler önerilir ve seçili gelir. Diğerlerinde neden sana bırakıldığı yazar.
 - **Geri gelme ve risk:** "Silersem ne olur?"
   - *Kendiliğinden geri gelir* (örn. uygulama önbelleği) — ilk açılış yavaşlayabilir.
   - *Komutla geri gelir* (örn. `node_modules` → `npm install`) — internet gerekebilir.
   - *Geri gelmez* (örn. Xcode Archives, cihaz yedeği, kendi dosyaların) — asla otomatik seçilmez.
-  - *Kullanıcı verisi olabilir* — Belgeler/Masaüstü/İndirilenler/Filmler/Müzik/Resimler altındaki büyük öğeler.
+  - *Kullanıcı verisi olabilir* — Belgeler, Masaüstü, İndirilenler, Filmler, Müzik ve Resimler altındakiler, uygulama verileri ve git depoları.
 
 Kurallar bu bilgiyi deterministik olarak verir; AI yalnızca kuralın bilmediği öğelerde yorum ekler ve kuralın uyarılarını gevşetemez.
 
@@ -180,17 +180,16 @@ Swift Package, tek sorumluluklu modüller (strict concurrency):
 
 ```
 CleanerCore   Finding, Confidence, Impact (saf model)
-DiskScanner   fts tabanlı boyut hesabı, Parallel.map, iptal bayrağı
+DiskScanner   HomeScanner (tek geçişli ağaç), boyut hesabı, iptal bayrağı
 Safety        SafetyGate (silmenin zorunlu geçidi)
 Rules         Rule protokolü: ChildrenRule, FixedPathsRule, DevArtifactRule,
-              InstallersRule, DownloadsRule, DocumentsRule, LargeItemsRule,
-              KnownApps, RuleEngine
+              InstallersRule, KnownApps, RuleEngine
 DiskMonitor   Disk doluluk ölçümü, eşik, bildirim ve günlük LaunchAgent kaydı
 RunningApps   Çalışan uygulamalar, bellek ölçümü, Kapat / Zorla kapat
 Preferences   ProviderProfile, SettingsStore, SecretStore (Keychain)
 AI            AIProvider (Anthropic / OpenAI uyumlu / Özel HTTP), AIPrompt, AIScorer
-Cleaning      Cleaner (dry-run + Çöp Kutusu), WorkspaceTrasher
-AppModel      ScanViewModel (@Observable, @MainActor)
+Cleaning      Cleaner (son kontrol + Çöp Kutusu), açık uygulama, kayıt ve geri alma
+AppModel      ScanViewModel ve HomeFiles (@Observable, @MainActor)
 CleanerApp    SwiftUI görünümleri (yalnızca arayüz)
 TestSupport   TempDir, StubHTTP, StubTrasher
 ```
@@ -209,7 +208,6 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 - "Çalışan uygulamalar" çok süreçli uygulamalarda (ör. Chrome) yalnızca ana sürecin belleğini gösterir.
 - Yalnızca **ev dizinini** tarar (harici diskler ve sistem alanı kapsam dışı).
 - Toplu "AI ile iyileştir" tek istekte en büyük 40 belirsiz öğeyi değerlendirir.
-- Hard link'ler boyutta iki kez sayılabilir.
 - Otomatik güncelleme yok; yeni sürümü Releases sayfasından indirirsin.
 - Uygulama arayüzü şimdilik Türkçe.
 
@@ -218,7 +216,7 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 *v2 — Manuel mod*
 - [ ] Finder benzeri manuel gezgin: klasörleri boyutlarıyla gez, her öğede "AI'a sor".
 - [ ] "Bu klasör gereksiz" diye işaretleyip saklama ve sonraki akıllı taramalara dahil etme.
-- [ ] Büyük öğe taramasında sonuçları klasör bittikçe akıtma (kısmi sonuç gösterimi).
+- [x] Büyük dosya taramasında sonuçları klasör bittikçe akıtma.
 - [ ] Kazanılan alan geçmişi (ne zaman, ne kadar temizlendi).
 
 *v3 — Daha derin analiz*
@@ -229,7 +227,8 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 
 *Kalite ve sertleştirme*
 - [ ] Kural taramalarını Swift eşzamanlılığına tam uyumlu hale getirme (`Rule` protokolünü `async` yapma).
-- [ ] Çöp Kutusu'na taşıma öncesi yolu çözümleyip yeniden doğrulama (kontrol–eylem aralığını kapatma).
+- [x] Çöp Kutusu'na taşıma öncesi öğeyi yeniden doğrulama.
+- [ ] Projelerin gerçek kullanım tarihine göre öneri; ek önbellek kuralları.
 - [ ] İptal edilen taramanın hemen ardından yeniden taramaya izin verme.
 - [ ] Toplu AI isteğini 40'tan fazla öğe için sıralı gruplara bölme.
 - [ ] Harici disk ve başka birimleri tarama (isteğe bağlı, açık onayla).

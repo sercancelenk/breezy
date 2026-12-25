@@ -344,7 +344,7 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
     <h2 id="trust-h" class="sr">Temel taahhütler</h2>
     <ul>
       <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Yerelde çalışır</h3><p>Tarama ev dizininde, bu Mac'te yapılır. Dosya içeriği okunmaz.</p></li>
-      <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 10.2a1 1 0 0 0 1 .8h5.4a1 1 0 0 0 1-.8L14.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Kalıcı silme yok</h3><p>Her şey Çöp Kutusu'na taşınır ve oradan geri alınabilir.</p></li>
+      <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 10.2a1 1 0 0 0 1 .8h5.4a1 1 0 0 0 1-.8L14.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Kalıcı silme yok</h3><p>Her şey Çöp Kutusu'na taşınır, Son temizlikler'den tek düğmeyle eski yerine döner.</p></li>
       <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5 15 15 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Telemetri yok</h3><p>Analitik ve hesap yok. AI kapalıyken ağ bağlantısı da yok.</p></li>
       <li><h3><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 6-4 4 4 4M13 6l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Açık kaynak</h3><p>MIT lisanslı. Her taahhüt kodda doğrulanabilir.</p></li>
     </ul>
@@ -355,18 +355,18 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
       <div class="head">
         <p class="eyebrow">Silersen ne olur?</p>
         <h2 id="explain-h">Temizlemeden önce neyin ne olduğunu bil.</h2>
-        <p class="lede">Çoğu temizleyici ne sildiğini söylemez. Breezy her bulgu için geri gelir mi, uygulama bozulur mu, kişisel verin olabilir mi sorularını cevaplar. Yalnızca yüksek güvenli ve geri gelen öğeler önceden seçilir.</p>
+        <p class="lede">Çoğu temizleyici ne sildiğini söylemez. Breezy her bulgu için geri gelir mi, uygulama bozulur mu, kişisel verin olabilir mi sorularını cevaplar. Yalnızca güvenli olduğu bilinen ve geri gelen öğeler önerilir, gerisine sen karar verirsin.</p>
       </div>
       <div class="explain-grid">
         <div>
           <ul class="states">
-            <li class="s-ok"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Kendiliğinden geri gelir</b><span>Uygulama önbelleği gibi. İlk açılış biraz yavaşlayabilir.</span></li>
+            <li class="s-ok"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v2.6h-2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Kendiliğinden geri gelir</b><span>Tanınan uygulama önbellekleri gibi. İlk açılış biraz yavaşlayabilir.</span></li>
             <li class="s-cmd"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3 5 3 3-3 3M8 11h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>Komutla geri gelir</b><span><code>node_modules</code> için <code>npm install</code> gibi. İnternet gerekebilir.</span></li>
             <li class="s-never"><span class="dot" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 4v5M8 11.6v.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b>Geri gelmez</b><span>Xcode Archives, cihaz yedeği, kendi dosyaların. Asla otomatik seçilmez.</span></li>
           </ul>
           <div class="dev-note">
-            <h3>Geliştirici artifact'ları</h3>
-            <p><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code> ve <code>__pycache__</code> proje köklerinde bulunur. Güven projenin yaşına göre verilir: son 7 günde değişen proje düşük güvenle gelir ve seçilmez. JetBrains, Chrome, Spotify, Playwright, CocoaPods gibi bilinen uygulamalar için ayrıca uygulamaya özel notlar var.</p>
+            <h3>Geliştirici çıktıları</h3>
+            <p><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code> ve <code>__pycache__</code> proje köklerinde bulunur. Projeyi en son ne zaman kullandığını yalnızca sen bilirsin, bu yüzden hiçbiri kendiliğinden seçilmez. JetBrains, Chrome, Spotify, Playwright, CocoaPods gibi bilinen uygulamalar için uygulamaya özel notlar var. Tanınmayan bir uygulamanın önbelleği önerilmez, sana sorulur.</p>
           </div>
         </div>
         <div class="stage">
@@ -384,16 +384,16 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
   <section class="block" aria-labelledby="files-h">
     <div class="wrap split">
       <div class="window">
-        <img src="images/downloads-dark.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Downloads ekranı: 90 günden eski öğeler Güven: Düşük ve Kullanıcı verisi olabilir etiketleriyle listelenmiş, hiçbiri seçili değil.">
+        <img src="images/documents-light.webp" width="1180" height="800" loading="lazy" decoding="async" alt="Belgeler sayfası, örnek verilerle: klasörler büyükten küçüğe sıralı, 18,2 GB'lık film klasörü seçilmiş, içindeki iki dosya Seçtiğin klasöre dahil diye işaretli.">
       </div>
       <div class="copy">
         <p class="eyebrow">Dosyalarım</p>
-        <h2 id="files-h">Unuttuklarını hatırlatır, seçmez.</h2>
-        <p class="lede">Downloads ve Documents kişisel veri sayılır. Breezy onları sana gösterir, karar senin kalır.</p>
+        <h2 id="files-h">Yeri ne kaplıyor, klasör klasör gör.</h2>
+        <p class="lede">Belgeler, Masaüstü ve İndirilenler'de her klasör içindeki her şeyin gerçek toplamını gösterir.</p>
         <ul class="facts">
-          <li><span class="k">Downloads</span><span class="v">90 günden eski üst düzey öğeler. Kurulum dosyaları (<code>.dmg</code>, <code>.pkg</code>, <code>.iso</code>, <code>.ipsw</code>) ayrı listelenir.</span></li>
-          <li><span class="k">Documents</span><span class="v">100 MB üstü ve 1 yıldır değişmemiş dosyalar.</span></li>
-          <li><span class="k">Seçim</span><span class="v">Hiçbiri önceden seçilmez. Güven düşük gelir.</span></li>
+          <li><span class="k">Klasör</span><span class="v">Tek satırda bütün olarak seç ya da açıp içinden seç.</span></li>
+          <li><span class="k">Eskiler</span><span class="v">İndirilenler'de 90 günden eski, Belgeler'de 1 yıldır değişmemiş öğeler ayrı listelenir.</span></li>
+          <li><span class="k">Seçim</span><span class="v">Hiçbiri kendiliğinden seçilmez.</span></li>
         </ul>
       </div>
     </div>
@@ -402,11 +402,11 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
   <section class="band" aria-labelledby="large-h">
     <div class="wrap band-head">
       <div>
-        <p class="eyebrow">Keşfet · Büyük öğeler</p>
+        <p class="eyebrow">Dosyalarım · Büyük dosyalar</p>
         <h2 id="large-h">Unutulmuş dev dosyaları bulur. Hiçbirini kendisi seçmez.</h2>
       </div>
       <div>
-        <p class="lede" style="margin-top:0">Eşiğin üstündeki klasör ve dosyaları, kural bilmese bile ev dizininde bulur. Önce Belgeler, Masaüstü, İndirilenler gibi günlük klasörler taranır, <code>Library</code> en sona kalır. Kendi taraması ve seçimi vardır, Genel bakış toplamlarına karışmaz.</p>
+        <p class="lede" style="margin-top:0">Ev klasörü tek geçişte ölçülür, eşiği aşan dosya ve klasörler listelenir. İç içe olanlar iki kez sayılmaz. Fotoğraf ve video kitaplıkları ile git depolarının içi bölünmez.</p>
         <ul class="thresholds" aria-label="Eşik seçenekleri, varsayılan 1 GB">
           <li>100 MB</li><li>500 MB</li><li class="on">1 GB</li><li>5 GB</li>
         </ul>
@@ -429,7 +429,7 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
       <div class="head">
         <p class="eyebrow">Güvenli temizlik</p>
         <h2 id="safe-h">Hiçbir şey kalıcı silinmez.</h2>
-        <p class="lede">Temizlemeden önce tam listeyi görürsün. Riskli öğeler işaretlidir. Onayladığında öğeler Çöp Kutusu'na taşınır, alan Çöp Kutusu'nu boşaltınca açılır.</p>
+        <p class="lede">Temizlemeden önce tam yolu, dosya sayısını ve uyarıları görürsün. Onayladığında öğeler Çöp Kutusu'na taşınır, alan Çöp Kutusu'nu boşaltınca açılır.</p>
       </div>
       <div class="flow-grid">
         <div class="zoom zoom-confirm">
@@ -439,11 +439,11 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
           </picture>
         </div>
         <ol class="steps">
-          <li><b>Tara</b><span>Kural motoru ev dizinindeki bilinen kalıpları paralel tarar. Gerçek bir diskte yaklaşık 6 saniye.</span></li>
-          <li><b>Seç</b><span>Büyük öğeler, kullanıcı verisi ve geri gelmeyenler asla önceden seçilmez.</span></li>
-          <li><b>Önizle</b><span>Onay penceresi tam listeyi gösterir, riskli öğeleri vurgular.</span></li>
-          <li><b>Güvenlik geçidi</b><span>Temizleme anında her öğe yeniden doğrulanır. Ev dizini, <code>.ssh</code>, Keychain ve iCloud gibi korunan yollar silinemez.</span></li>
-          <li><b>Çöp Kutusu</b><span>İstediğini oradan geri koyabilirsin.</span></li>
+          <li><b>Tara</b><span>Kural motoru bilinen yerleri, tek geçişli gezgin ev klasörünün tamamını ölçer. iCloud'daki dosyalar indirilmez.</span></li>
+          <li><b>Seç</b><span>Kişisel dosyalar, tanınmayan önbellekler ve geri gelmeyenler asla önceden seçilmez.</span></li>
+          <li><b>Onayla</b><span>Riskli öğeler işaretlidir. iCloud ile eşitlenenler ayrı onay ister.</span></li>
+          <li><b>Son kontrol</b><span>Her öğe taşınmadan hemen önce yeniden sınanır. Değişmişse, uygulaması açıksa ya da içinde korunan bir yer varsa nedeni yazılarak atlanır.</span></li>
+          <li><b>Geri al</b><span>Son temizlikler sayfasından tek düğmeyle eski yerine koy. Orada başka bir öğe varsa üzerine yazılmaz.</span></li>
         </ol>
       </div>
     </div>
@@ -473,6 +473,7 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
       <div class="head">
         <p class="eyebrow">Araçlar</p>
         <h2 id="tools-h">Taramanın dışında da göz kulak olur.</h2>
+        <p class="lede">Genel bakış boş alanı, dosyalarını, temizlenebilir alanı ve macOS'in gerektiğinde açabileceği alanı ayrı ayrı gösterir.</p>
       </div>
       <div class="tools">
         <article class="tool">
@@ -521,8 +522,8 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
         <div><dt>Dosya içeriği okunmaz</dt><dd>AI'a yalnızca gizlenmiş yol (<code>~/…</code>), boyut, kategori, yaş ve kural bilgisi gider.<span class="ref">Sources/AI/AIPrompt.swift</span></dd></div>
         <div><dt>Önce önizleme, sonra onay</dt><dd>Önizleme, gönderilecek metnin birebir aynısıdır. Sen onaylamadan hiçbir şey gitmez.<span class="ref">AIPrompt.preview</span></dd></div>
         <div><dt>API key Keychain'de</dt><dd>Ayar dosyasında, loglarda ya da hata metinlerinde yer almaz.<span class="ref">Sources/Preferences/SecretStore.swift</span></dd></div>
-        <div><dt>Kalıcı silme yok</dt><dd>Yalnızca Çöp Kutusu'na taşıma. Alan, Çöp Kutusu'nu boşaltınca açılır.<span class="ref">Sources/Cleaning/</span></dd></div>
-        <div><dt>Korunan yollar</dt><dd>Ev dizini ile Belgeler, Masaüstü, İndirilenler gibi klasörlerin kendisi silinemez. <code>.ssh</code>, <code>.gnupg</code>, Keychain, iCloud ve Mesajlar altındaki hiçbir şeye dokunulmaz. Ev dizini dışı reddedilir.<span class="ref">Sources/Safety/SafetyGate.swift</span></dd></div>
+        <div><dt>Kalıcı silme yok</dt><dd>Yalnızca Çöp Kutusu'na taşıma. Boşaltmadığın sürece geri alabilirsin.<span class="ref">Sources/Cleaning/</span></dd></div>
+        <div><dt>Korunan yollar</dt><dd>Ev dizini ile Belgeler, Masaüstü, İndirilenler gibi klasörlerin kendisi silinemez. <code>.ssh</code>, <code>.gnupg</code>, Keychain, iCloud Drive, Mail ve Mesajlar altındaki hiçbir şeye dokunulmaz. Ev dizini dışı reddedilir.<span class="ref">Sources/Safety/SafetyGate.swift</span></dd></div>
       </dl>
     </div>
   </section>
@@ -536,18 +537,17 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th scope="col">Kategori</th><th scope="col">Kaynak</th><th scope="col">Varsayılan güven</th></tr></thead>
+          <thead><tr><th scope="col">Kategori</th><th scope="col">Kaynak</th><th scope="col">Öneri</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Uygulama önbellekleri</th><td data-label="Kaynak"><code>~/Library/Caches/*</code> (Homebrew hariç)</td><td data-label="Güven"><span class="lvl hi">Yüksek</span></td></tr>
-            <tr><th scope="row">Log dosyaları</th><td data-label="Kaynak"><code>~/Library/Logs/*</code></td><td data-label="Güven"><span class="lvl hi">Yüksek</span></td></tr>
-            <tr><th scope="row">Homebrew</th><td data-label="Kaynak"><code>~/Library/Caches/Homebrew</code></td><td data-label="Güven"><span class="lvl hi">Yüksek</span></td></tr>
-            <tr><th scope="row">Xcode</th><td data-label="Kaynak">DerivedData ve CoreSimulator Caches yüksek, iOS DeviceSupport orta, Archives düşük ve geri gelmez</td><td data-label="Güven"><span class="lvl var">Değişir</span></td></tr>
-            <tr><th scope="row">Geliştirici artifact'ları</th><td data-label="Kaynak"><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code>, <code>.venv</code>, <code>__pycache__</code></td><td data-label="Güven"><span class="lvl var">Yaşa göre</span><small>7 günden yeni düşük, 30 günden yeni orta, sonrası yüksek</small></td></tr>
-            <tr><th scope="row">Cihaz yedekleri</th><td data-label="Kaynak"><code>MobileSync/Backup/*</code></td><td data-label="Güven"><span class="lvl mid">Orta</span><small>Geri gelmez</small></td></tr>
-            <tr><th scope="row">Kurulum dosyaları</th><td data-label="Kaynak"><code>~/Downloads</code> içinde <code>.dmg</code>, <code>.pkg</code>, <code>.iso</code>, <code>.ipsw</code></td><td data-label="Güven"><span class="lvl mid">Düşük veya orta</span></td></tr>
-            <tr><th scope="row">Downloads</th><td data-label="Kaynak">90 günden eski üst düzey öğeler</td><td data-label="Güven"><span class="lvl lo">Düşük</span><small>Kullanıcı verisi, seçili gelmez</small></td></tr>
-            <tr><th scope="row">Documents</th><td data-label="Kaynak">100 MB üstü, 1 yıldır değişmemiş dosyalar</td><td data-label="Güven"><span class="lvl lo">Düşük</span><small>Kullanıcı verisi, seçili gelmez</small></td></tr>
-            <tr><th scope="row">Büyük öğeler</th><td data-label="Kaynak">Ev dizininde eşiğin üstündeki klasör ve dosyalar</td><td data-label="Güven"><span class="lvl lo">Düşük</span><small>Hiçbir zaman seçili değil</small></td></tr>
+            <tr><th scope="row">Uygulama önbellekleri</th><td data-label="Kaynak"><code>~/Library/Caches/*</code> (Homebrew hariç)</td><td data-label="Öneri"><span class="lvl var">Değişir</span><small>Tanınanlar önerilir, diğerleri sana sorulur</small></td></tr>
+            <tr><th scope="row">Log dosyaları</th><td data-label="Kaynak"><code>~/Library/Logs/*</code></td><td data-label="Öneri"><span class="lvl hi">Önerilir</span></td></tr>
+            <tr><th scope="row">Homebrew</th><td data-label="Kaynak"><code>~/Library/Caches/Homebrew</code></td><td data-label="Öneri"><span class="lvl hi">Önerilir</span></td></tr>
+            <tr><th scope="row">Xcode</th><td data-label="Kaynak">DerivedData, CoreSimulator Caches, iOS DeviceSupport ve Archives</td><td data-label="Öneri"><span class="lvl var">Değişir</span><small>Derleme verileri önerilir, DeviceSupport ve Archives sana sorulur</small></td></tr>
+            <tr><th scope="row">Geliştirici çıktıları</th><td data-label="Kaynak"><code>node_modules</code>, <code>target</code>, <code>build</code>, <code>.gradle</code>, <code>venv</code>, <code>.venv</code>, <code>__pycache__</code></td><td data-label="Öneri"><span class="lvl mid">Sen karar ver</span><small>Projeyi ne zaman kullandığını yalnızca sen bilirsin</small></td></tr>
+            <tr><th scope="row">Cihaz yedekleri</th><td data-label="Kaynak"><code>MobileSync/Backup/*</code></td><td data-label="Öneri"><span class="lvl mid">Sen karar ver</span><small>Geri gelmez</small></td></tr>
+            <tr><th scope="row">Kurulum dosyaları</th><td data-label="Kaynak"><code>~/Downloads</code> içinde <code>.dmg</code>, <code>.pkg</code>, <code>.iso</code>, <code>.ipsw</code></td><td data-label="Öneri"><span class="lvl mid">Sen karar ver</span></td></tr>
+            <tr><th scope="row">Belgeler, Masaüstü, İndirilenler</th><td data-label="Kaynak">Klasörün bütün içeriği, büyükten küçüğe</td><td data-label="Öneri"><span class="lvl lo">Sen karar ver</span><small>Kişisel, seçili gelmez</small></td></tr>
+            <tr><th scope="row">Büyük dosyalar</th><td data-label="Kaynak">Ev klasöründe eşiği aşan dosya ve klasörler</td><td data-label="Öneri"><span class="lvl lo">Sen karar ver</span><small>Hiçbir zaman seçili gelmez</small></td></tr>
           </tbody>
         </table>
       </div>
@@ -599,7 +599,7 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
           </details>
           <details>
             <summary>Yanlışlıkla bir şey silersem?</summary>
-            <p>Hiçbir şey kalıcı silinmez. Çöp Kutusu'ndan geri koyabilirsin.</p>
+            <p>Hiçbir şey kalıcı silinmez. Çöp Kutusu'nu boşaltmadıysan Son temizlikler'den tek düğmeyle geri alırsın.</p>
           </details>
           <details>
             <summary>Alan neden hemen açılmadı?</summary>

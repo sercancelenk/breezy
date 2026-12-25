@@ -9,11 +9,11 @@ struct FindingCard: View {
     var onAskAI: ((Finding) -> Void)?
     @State private var hovering = false
 
-    private var isOn: Bool { model.selected.contains(finding.id) }
+    private var isOn: Bool { !finding.isBlocked && model.selected.contains(finding.id) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            CheckCircle(on: isOn).padding(.top, 11)
+            CheckCircle(on: isOn, locked: finding.isBlocked).padding(.top, 11)
 
             Image(systemName: finding.category.symbol)
                 .font(.system(size: 17, weight: .semibold))
@@ -31,11 +31,14 @@ struct FindingCard: View {
                 Text(finding.reason)
                     .font(.system(size: 13)).foregroundStyle(Theme.textPrimary).lineLimit(2)
                 if !finding.impact.note.isEmpty {
-                    Text("\(Text("Silersen: ").bold().foregroundStyle(finding.impact.tint))\(Text(finding.impact.note).foregroundStyle(Theme.textSecondary))")
+                    Text("\(Text("Silersen: ").bold().foregroundStyle(finding.impact.tint == Theme.coral ? Theme.coral : Theme.textPrimary))\(Text(finding.impact.note).foregroundStyle(Theme.textSecondary))")
                         .font(.system(size: 12.5)).lineLimit(3)
                 }
+                if let why = finding.verdict.reason {
+                    Text(why).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.textSecondary).lineLimit(2)
+                }
                 HStack(spacing: 6) {
-                    ConfidencePill(confidence: finding.confidence)
+                    VerdictPill(verdict: finding.verdict)
                     ImpactPill(impact: finding.impact)
                     if let ask = onAskAI {
                         Button { ask(finding) } label: { Label("AI'a sor", systemImage: "sparkles") }
@@ -60,7 +63,7 @@ struct FindingCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onHover { hovering = $0 }
         .onTapGesture {
-            if isOn { model.selected.remove(finding.id) } else { model.selected.insert(finding.id) }
+            model.toggle(finding)
         }
         .contextMenu {
             Button("Finder'da göster") { NSWorkspace.shared.activateFileViewerSelecting([finding.url]) }

@@ -1,0 +1,38 @@
+# Yalnızca derleme ve test. Yayın yapmaz, gizli anahtar kullanmaz.
+name: test
+on:
+  push:
+    # Yalnızca push: aynı commit için ayrıca pull_request koşusu açılmaz. Yayın denetimi main'deki yeşil koşuyu arar.
+    branches: [main, 'feat/**', 'fix/**', 'chore/**']
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: swift build -q --build-tests
+      - run: swift test -q --skip-build
+        env:
+          BREEZY_SNAPSHOTS: ${{ runner.temp }}/ekranlar
+      # Kullanıcının çalıştıracağı paket de üretilebilmeli ve açılınca çökmemeli.
+      - run: scripts/make-app.sh
+      - run: |
+          app=$(find build/Breezy.app/Contents/MacOS -type f | head -1)
+          "$app" & pid=$!
+          sleep 8
+          kill -0 $pid && ps -o rss=,command= -p $pid
+          kill $pid
+      # Örnek verilerle çizilen ekranların küçük kopyaları; gözle kontrol için günlüğe yazılır.
+      - if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/ekranlar/*.jpg; do
+            [ -e "$f" ] || continue
+            sips -Z 1180 -s formatOptions 55 "$f" >/dev/null
+            echo "@@$(basename "$f") $(base64 -i "$f" | tr -d '\n')"
+          done

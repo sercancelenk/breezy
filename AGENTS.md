@@ -23,6 +23,7 @@ CleanerCore, DiskScanner, Rules, Safety, AI, Preferences, Cleaning, AppModel, Cl
 - Mevcut kod stilini ve isimlendirmeyi koru. Gereksiz soyutlama, yorum, refactor ekleme.
 - Ağ koduna yalnızca `AI` modülünde izin var (`URLSessionHTTPClient`); başka modüle ağ, telemetri, analitik ekleme.
 - Yeni `Rule`: `categories`, `impact` (geri gelme/risk/not) ve gerekirse `KnownApps` girdisi ver. Geri gelmeyen, kullanıcı verisi ve büyük öğeler asla önceden seçilmez; AI etkiyi yalnızca kötüleştirebilir, güveni kuralın en fazla +1 üstüne çıkarır.
+- Seçim kararı tek yerdedir: `Finding.verdict`. Tanınmayan, riskli ya da yaşı kanıtlanamayan öğe önerilmez; yeni bir seçim koşulu başka yere yazılmaz.
 - Kapsam dışı: manuel gezgin (v2), Docker/Podman, öğrenme hafızası, Application Support analizi (v3).
 
 ## Çıktı ve token tasarrufu

@@ -79,6 +79,6 @@ public struct Impact: Sendable, Hashable {
         note: "Uygulama önbelleği; uygulama ihtiyaç duyunca yeniden oluşturur, ilk açılış yavaşlayabilir.",
         isGeneric: true)
 
-    /// Varsayılan seçime girebilir mi? Geri gelmeyenler yalnızca elle seçilir.
+    /// Geri gelmeyen ve kullanıcı verisi olan öğeler hiçbir toplu seçime girmez.
     public var preselectable: Bool { regeneration != .never && !userData }
 }
