@@ -277,7 +277,7 @@ enum Format {
     static let locale = Locale(identifier: "tr_TR")
 
     static func bytes(_ n: Int64) -> String {
-        n == 0 ? "0 KB" : ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
+        n == 0 ? "0 KB" : n.formatted(.byteCount(style: .file).locale(locale))
     }
 }
 

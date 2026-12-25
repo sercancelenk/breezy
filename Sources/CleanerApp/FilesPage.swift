@@ -167,7 +167,7 @@ struct FileRowView: View {
             }
             .buttonStyle(.plain).disabled(blocked != nil || state == .included)
             .accessibilityLabel("\(node.name) öğesini seç")
-            Button(action: onExpand) {
+            Button { if canOpen(node) { onExpand() } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textSecondary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0)).opacity(canOpen(node) ? 1 : 0).frame(width: 12)
@@ -183,7 +183,7 @@ struct FileRowView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(!canOpen(node))
+            .buttonStyle(.plain)
         } trailing: {
             GeometryReader { g in
                 Capsule().fill(Theme.stroke.opacity(0.6))

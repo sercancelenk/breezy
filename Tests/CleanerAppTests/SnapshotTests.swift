@@ -76,7 +76,7 @@ private struct DemoTree: TreeScanning {
     await m.refreshDisk()
     let size = CGSize(width: 1180, height: 800)
     #expect(try render(screen(m), "1-ilk-acilis", size: size, dark: false).pixelsWide >= 1180)
-    await m.scan()
+    await m.scan(); await m.files.scan()
     _ = try render(screen(m), "2-genel-bakis", size: size, dark: false)
     _ = try render(screen(m), "3-genel-bakis-koyu", size: size, dark: true)
     _ = try render(screen(m, .category(.cache)), "4-onbellekler", size: size, dark: false)

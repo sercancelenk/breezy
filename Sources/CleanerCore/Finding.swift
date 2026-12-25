@@ -9,7 +9,7 @@ public enum FindingCategory: String, Sendable, Codable, CaseIterable {
         case .logs: "Log dosyaları"
         case .homebrew: "Homebrew önbelleği"
         case .xcode: "Xcode"
-        case .devArtifact: "Geliştirici artifact'ları"
+        case .devArtifact: "Geliştirici çıktıları"
         case .large: "Büyük dosyalar"
         case .backup: "Cihaz yedekleri"
         case .installers: "Kurulum dosyaları"

@@ -44,7 +44,7 @@ public enum DiskMonitor {
     }
 
     public static func message(for usage: DiskUsage) -> String {
-        let free = ByteCountFormatter.string(fromByteCount: usage.free, countStyle: .file)
+        let free = usage.free.formatted(.byteCount(style: .file).locale(Locale(identifier: "tr_TR")))
         return "Diskin %\(usage.percent) dolu, \(free) boş. Breezy'ye ne dersin?"
     }
 }

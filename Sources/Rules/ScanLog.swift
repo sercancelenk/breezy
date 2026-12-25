@@ -18,7 +18,9 @@ public final class ScanLog: @unchecked Sendable {
     /// Klasör yoksa boş liste; var ama açılamıyorsa kategori eksik sayılır.
     func children(of dir: URL, _ category: FindingCategory, options: FileManager.DirectoryEnumerationOptions = []) -> [URL] {
         do {
+            // Yol, verilen klasörün yazımıyla kurulur; ağaç ve bulgular aynı öğeyi aynı yolla tanır.
             return try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: options)
+                .map { dir.appendingPathComponent($0.lastPathComponent, isDirectory: $0.hasDirectoryPath) }
         } catch {
             if FileManager.default.fileExists(atPath: dir.path) { lock.withLock { _ = incomplete.insert(category) } }
             return []

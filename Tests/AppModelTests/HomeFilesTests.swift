@@ -141,7 +141,7 @@ private struct FixedTree: TreeScanning {
 
 @MainActor @Test func untouchedListUsesTheNewestFileInside() async throws {
     let t = try TempDir(); defer { t.remove() }
-    try t.file("Downloads/eski/a.bin", bytes: 90_000); try t.setModified("Downloads/eski/a.bin", daysAgo: 200)
+    try t.file("Downloads/eski/a.bin", bytes: 190_000); try t.setModified("Downloads/eski/a.bin", daysAgo: 200)
     try t.file("Downloads/aktif/a.bin", bytes: 90_000); try t.file("Downloads/aktif/yeni.txt")
     try t.setModified("Downloads/aktif/a.bin", daysAgo: 200); try t.setModified("Downloads/aktif", daysAgo: 200)
     let m = model(t)
