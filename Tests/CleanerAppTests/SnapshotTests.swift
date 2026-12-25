@@ -5,6 +5,7 @@ import TestSupport
 import AppModel
 import Preferences
 import DiskMonitor
+import DiskScanner
 @testable import CleanerApp
 
 /// Ekranlar gerçek verilerle (geçici klasör) çizilir. BREEZY_SNAPSHOTS verilirse PNG olarak da yazılır.
@@ -25,6 +26,30 @@ import DiskMonitor
     return rep
 }
 
+/// Gerçekçi boyutlu örnek ağaç.
+private struct DemoTree: TreeScanning {
+    func scan(home: URL, cancel: CancelFlag, onNode: @escaping @Sendable (FolderNode, String) -> Void) -> FolderNode? {
+        let h = home.path, gb: Double = 1_000_000_000
+        func n(_ p: String, _ size: Double, _ kind: FolderNode.Kind = .folder, files: Int = 1, days: Double = 30, rest: Double = 0,
+               repos: Int = 0, cloud: Double = 0, unreadable: Int = 0, _ kids: [FolderNode] = []) -> FolderNode {
+            FolderNode(path: h + "/" + p, kind: kind, bytes: Int64(size * gb), files: files, newest: Date().addingTimeInterval(-days * 86_400),
+                       unreadable: unreadable, cloudFiles: cloud > 0 ? 12 : 0, cloudBytes: Int64(cloud * gb), repositories: repos,
+                       children: kids, restBytes: Int64(rest * gb), restCount: rest > 0 ? 214 : 0)
+        }
+        let docs = n("Documents", 31.4, files: 48_210, days: 1, rest: 0.6, [
+            n("Documents/film", 18.2, files: 3, days: 420, [n("Documents/film/tatil-2024.mov", 11.9, .file, days: 420), n("Documents/film/düğün.mov", 6.3, .file, days: 600)]),
+            n("Documents/arşiv", 8.1, files: 9_120, days: 3, cloud: 4.2), n("Documents/breezy", 4.5, files: 38_000, days: 0.1, repos: 1),
+        ])
+        let kids = [docs, n("Desktop", 6.2, files: 81, days: 2, [n("Desktop/ekran-kaydı.mov", 5.4, .file, days: 12)]),
+                    n("Downloads", 14.8, files: 512, days: 0.2, rest: 1.1, [n("Downloads/ubuntu.iso", 6.1, .file, days: 200), n("Downloads/veri", 7.6, files: 40, days: 9)]),
+                    n("Movies", 42.0, files: 902, days: 60, [n("Movies/Tatil.fcpbundle", 42.0, .whole, files: 900, days: 60)]),
+                    n("dev", 27.5, files: 402_113, days: 0.1, rest: 0.4, repos: 14, [n("dev/oyun", 12.3, files: 90_000, days: 50, repos: 1), n("dev/api", 0.9, files: 21_000, days: 2, repos: 1)]),
+                    n("Library", 71.3, files: 910_000, days: 0, unreadable: 6, [n("Library/Application Support", 22.0, files: 80_000, [n("Library/Application Support/Docker Desktop", 9.8, .whole, files: 1_200, days: 4)])])]
+        return FolderNode(path: h, kind: .folder, bytes: kids.reduce(0) { $0 + $1.bytes }, files: 1_300_000, unreadable: 6,
+                          children: kids.sorted { $0.bytes > $1.bytes })
+    }
+}
+
 @MainActor func demoModel(_ t: TempDir) throws -> ScanViewModel {
     for (rel, mb) in [("Library/Caches/CocoaPods/a.bin", 14), ("Library/Caches/com.bilinmeyen.app/a.bin", 9),
                       ("Library/Caches/JetBrains/IntelliJIdea2026.2/a.bin", 22), ("Library/Logs/app.log", 3),
@@ -35,7 +60,7 @@ import DiskMonitor
     }
     try t.file("Documents/proje/package.json")
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"),
+                          secrets: InMemorySecretStore(), scanner: DemoTree(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: "{}"),
                           readDisk: { DiskUsage(total: 494_000_000_000, free: 38_200_000_000, purgeable: 21_400_000_000) })
     m.settings.scanRoots = [t.url.appendingPathComponent("Documents").path]
     return m
@@ -55,4 +80,20 @@ import DiskMonitor
     _ = try render(screen(m), "2-genel-bakis", size: size, dark: false)
     _ = try render(screen(m), "3-genel-bakis-koyu", size: size, dark: true)
     _ = try render(screen(m, .category(.cache)), "4-onbellekler", size: size, dark: false)
+}
+
+@MainActor @Test func filePagesRender() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let m = try demoModel(t)
+    await m.refreshDisk(); await m.scan(); await m.files.scan()
+    let size = CGSize(width: 1180, height: 800)
+    let film = try #require(m.files.tree?.node(at: t.url.path + "/Documents/film"))
+    m.files.toggle(film)
+    let docs = FilesPage(folder: .documents, hasFDA: true, askAI: { _ in }, banners: { EmptyView() }, expanded: [film.path]).environment(m)
+    #expect(try render(docs, "5-belgeler", size: size, dark: false).pixelsWide >= 1180)
+    _ = try render(screen(m, .large), "6-buyuk-dosyalar", size: size, dark: false)
+    _ = try render(screen(m, .folder(.downloads)), "7-indirilenler-koyu", size: size, dark: true)
+    m.files.toggle(try #require(m.files.tree?.node(at: t.url.path + "/Documents/arşiv")))
+    m.files.toggle(try #require(m.files.tree?.node(at: t.url.path + "/Documents/breezy")))
+    _ = try render(ConfirmSheet(scope: .files(nil)).environment(m), "8-onay", size: CGSize(width: 620, height: 620), dark: false)
 }

@@ -24,10 +24,10 @@ let package = Package(
         .target(name: "Cleaning", dependencies: ["CleanerCore", "Safety"]),
         .testTarget(name: "CleaningTests", dependencies: ["Cleaning", "TestSupport"]),
         .target(name: "AppModel", dependencies: ["CleanerCore", "DiskMonitor", "DiskScanner", "Rules", "Safety", "Preferences", "AI", "Cleaning"]),
-        .testTarget(name: "AppModelTests", dependencies: ["AppModel", "DiskMonitor", "Rules", "TestSupport"]),
+        .testTarget(name: "AppModelTests", dependencies: ["AppModel", "DiskMonitor", "DiskScanner", "Rules", "TestSupport"]),
         .executableTarget(name: "CleanerApp",
                           dependencies: ["AppModel", "CleanerCore", "AI", "Cleaning", "Preferences", "DiskMonitor", "DiskScanner", "RunningApps"]),
-        .testTarget(name: "CleanerAppTests", dependencies: ["CleanerApp", "TestSupport"]),
+        .testTarget(name: "CleanerAppTests", dependencies: ["CleanerApp", "DiskScanner", "TestSupport"]),
         .target(name: "TestSupport", dependencies: ["AI", "Cleaning"]),
         .testTarget(name: "CleanerCoreTests", dependencies: ["CleanerCore", "TestSupport"]),
     ]

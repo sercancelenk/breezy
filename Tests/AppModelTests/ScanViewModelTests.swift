@@ -36,7 +36,7 @@ private func makeModel(_ t: TempDir, findings: [Finding], trasher: any Trasher =
     #expect(m.phase == .ready)
     #expect(m.findings.map(\.id) == [big.id, mid.id])
     #expect(m.selected == [big.id])
-    #expect(m.totalBytes == 500 && m.selectedBytes == 300)
+    #expect(m.totalBytes == 500 && m.selection(in: .smart).bytes == 300)
     let empty = makeModel(t, findings: [])
     await empty.scan()
     #expect(empty.phase == .ready && empty.findings.isEmpty)
