@@ -113,10 +113,12 @@ private func sampleFindings(home: URL) async throws -> [Finding] {
     for (rel, d) in days { try t.setModified(rel, daysAgo: d) }
     let context = RuleContext(home: t.url, scanRoots: [t.url.appendingPathComponent("dev", isDirectory: true)])
     let real = await RuleEngine.standard().scan(context, gate: SafetyGate(home: t.url))
-    let missing = Set(SiteTree.found.keys).subtracting(real.map { String($0.url.path.dropFirst(t.url.path.count + 1)) })
+    // Bazı kurallar yolu /private ile döndürür; ev klasörünün adından sonrası alınır.
+    let relative = { (f: Finding) -> String in f.url.path.components(separatedBy: t.url.lastPathComponent + "/").last ?? "" }
+    let missing = Set(SiteTree.found.keys).subtracting(real.map(relative))
     #expect(missing.isEmpty, "kurallar bulamadı: \(missing)")
     return real.compactMap { f in
-        let rel = String(f.url.path.dropFirst(t.url.path.count + 1))
+        let rel = relative(f)
         guard let size = SiteTree.found[rel] else { return nil }
         return Finding(url: home.appendingPathComponent(rel), size: gb(size), category: f.category, confidence: f.confidence, reason: f.reason,
                        lastModified: f.lastModified, impact: f.impact, ruleConfidence: f.ruleConfidence, caution: f.caution,
@@ -141,7 +143,7 @@ private func reserve(_ url: URL, _ size: Double) throws {
 }
 
 @MainActor private func shoot(_ view: some View, _ name: String, size: CGSize? = nil, dark: Bool, toEnd: Bool = false) async throws {
-    let host = NSHostingView(rootView: view.environment(\.displayScale, 2))
+    let host = NSHostingView(rootView: view.frame(width: size?.width, height: size?.height).environment(\.displayScale, 2))
     let size = size ?? host.fittingSize
     host.frame = CGRect(origin: .zero, size: size)
     let window = RetinaWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -196,9 +198,13 @@ private func reserve(_ url: URL, _ size: Double) throws {
     try reserve(home.appendingPathComponent("Downloads/veri-seti/a.bin"), 4.2)
     try reserve(home.appendingPathComponent("dev/oyun/a.bin"), 9.8)
 
+    try reserve(home.appendingPathComponent("Documents/sunumlar/a.bin"), 1.9)
+
+    let apps = AppsMonitor()
+    apps.refresh()
     for dark in [false, true] {
         let m = await model()
-        let root = { (f: SidebarFilter) in RootView(filter: f).environment(m).environment(AppsMonitor()) }
+        let root = { (f: SidebarFilter) in RootView(filter: f).environment(m).environment(apps) }
         try await shoot(root(.all), "overview", size: size, dark: dark)
         try await shoot(root(.category(.devArtifact)), "developer", size: size, dark: dark)
         m.files.toggle(try #require(m.files.tree?.node(at: path("Documents/film"))))
@@ -207,10 +213,10 @@ private func reserve(_ url: URL, _ size: Double) throws {
             FilesPage(folder: .documents, hasFDA: true, askAI: { _ in }, banners: { EmptyView() }, expanded: [path("Documents/film")])
                 .background(Theme.canvas)
         }
-        try await shoot(documents.environment(m).environment(AppsMonitor()), "documents", size: size, dark: dark)
+        try await shoot(documents.environment(m).environment(apps), "documents", size: size, dark: dark)
         m.files.clearSelection(in: nil)
         try await shoot(root(.large), "large-items", size: size, dark: dark)
-        for p in ["Documents/film", "Downloads/veri-seti", "dev/oyun"] { m.files.toggle(try #require(m.files.tree?.node(at: path(p)))) }
+        for p in ["Documents/film", "Downloads/veri-seti", "Documents/sunumlar", "dev/oyun"] { m.files.toggle(try #require(m.files.tree?.node(at: path(p)))) }
         try await shoot(ConfirmSheet(items: m.chosen(in: .files(nil))).environment(m), "confirm", dark: dark)
         let asked = try #require(m.findings.first { $0.id == path("dev/web/node_modules") })
         try await shoot(AIPreviewSheet(prompt: AIPrompt(findings: [asked], home: home)).environment(m), "ai-preview", dark: dark, toEnd: true)

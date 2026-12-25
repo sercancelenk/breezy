@@ -17,6 +17,8 @@ jobs:
       - run: df -h / && swift build -q --build-tests
       - run: |
           mkdir -p "$RUNNER_TEMP/ev"
+          # Menüdeki "çalışan uygulamalar" sayısı boş görünmesin.
+          open -gja TextEdit; open -gja Calculator; open -gja Preview; open -gja Notes; sleep 3
           CFFIXED_USER_HOME="$RUNNER_TEMP/ev" BREEZY_SITE_PICTURES="$RUNNER_TEMP/cikti" swift test --skip-build --filter sitePictures
       - if: always()
         run: |
