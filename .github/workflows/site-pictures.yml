@@ -1,0 +1,28 @@
+# Yalnızca bu dalda: tanıtım sayfasının ekran görüntülerini bir kez çizer.
+name: site-pictures
+on:
+  push:
+    branches: [docs/site-pictures]
+permissions:
+  contents: read
+concurrency:
+  group: site-pictures
+  cancel-in-progress: true
+jobs:
+  draw:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: df -h / && swift build -q --build-tests
+      - run: |
+          mkdir -p "$RUNNER_TEMP/ev"
+          CFFIXED_USER_HOME="$RUNNER_TEMP/ev" BREEZY_SITE_PICTURES="$RUNNER_TEMP/cikti" swift test --skip-build --filter sitePictures
+      - if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/cikti/*.jpg; do
+            [ -e "$f" ] || continue
+            echo "@@$(basename "$f")"
+            base64 -b 20000 -i "$f"
+            echo "@@end"
+          done
