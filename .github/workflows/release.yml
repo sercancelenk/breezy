@@ -1,0 +1,120 @@
+# Yalnızca elle başlar: Actions → Release → Run workflow (main).
+# Sonuç herkese açılmaz: imzalı ve Apple onaylı .dmg bir TASLAK GitHub sürümüne konur.
+# Taslaktaki dosyayı Mac'inde dene, sonra sürüm sayfasında "Publish release" de. Etiket o anda oluşur.
+name: Release
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Sürüm numarası (örn. 1.0.0)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dal, sürüm ve yeşil test denetimi
+        run: scripts/release-preflight.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_WORKFLOW: tests.yml
+      - name: Gizli değerler tanımlı mı
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK != '' }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD != '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID != '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          missing=()
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ "${!name}" = "true" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Depo ayarlarında eksik secret: ${missing[*]}"
+            exit 1
+          fi
+
+  dmg:
+    needs: preflight
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Developer ID sertifikasını geçici anahtarlığa al
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          p12="$RUNNER_TEMP/release.p12"
+          keychain_password="$(uuidgen)"
+          trap 'rm -f "$p12"' EXIT
+          printf '%s' "$CSC_LINK" | base64 --decode > "$p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$p12" -P "$CSC_KEY_PASSWORD" -f pkcs12 -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          sign_id="$(awk '/Developer ID Application/ {print $2; exit}' <<<"$identities")"
+          if [ -z "$sign_id" ]; then
+            echo "::error::CSC_LINK içinde geçerli bir 'Developer ID Application' sertifikası yok."
+            exit 1
+          fi
+          echo "SIGN_ID=$sign_id" >> "$GITHUB_ENV"
+
+      - name: Uygulamayı derle ve imzala
+        run: scripts/make-app.sh
+        env:
+          BUILD: ${{ github.run_number }}
+
+      - name: .dmg üret ve Apple onayı al
+        run: scripts/make-dmg.sh
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Taslak sürümü oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          # Aynı sürümün önceki denemesinden kalan taslak yenisiyle değişir; yayınlanmış sürüme dokunulmaz.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft and .tag_name == env.TAG) | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "$TAG" build/Breezy.dmg build/Breezy.dmg.sha256 \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "Breezy $VERSION" --notes-file ".github/release-notes/$VERSION.md"
+          echo "Taslak hazır: Releases sayfasındaki $TAG. Dosyayı Mac'inde dene, sonra Publish release de." >> "$GITHUB_STEP_SUMMARY"

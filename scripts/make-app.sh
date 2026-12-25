@@ -1,6 +1,6 @@
 #!/bin/bash
 # Release .app paketi üretir. Varsayılan: ad-hoc imza (yalnızca bu Mac'te çalışır).
-# Dağıtım için: SIGN_ID="Developer ID Application: Ad Soyad (TEAMID)" scripts/make-app.sh
+# Dağıtım için: SIGN_ID="Developer ID Application: Ad Soyad (TEAMID)" scripts/make-app.sh && scripts/make-dmg.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP_NAME="Breezy"
@@ -36,6 +36,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
-codesign --force --options runtime --sign "$SIGN_ID" "$APP"
+plutil -lint -s "$APP/Contents/Info.plist" "$APP/Contents/Library/LaunchAgents/"*.plist
+# Notarization güvenli zaman damgası ister; ad-hoc imzada damga olmaz.
+TIMESTAMP="--timestamp"
+[ "$SIGN_ID" = "-" ] && TIMESTAMP="--timestamp=none"
+codesign --force --options runtime "$TIMESTAMP" --sign "$SIGN_ID" "$APP"
+codesign --verify --strict "$APP"
 echo "$APP"
-echo "Notarization (Developer ID ile): ditto -c -k --keepParent \"$APP\" build/$APP_NAME.zip && xcrun notarytool submit build/$APP_NAME.zip --keychain-profile <profil> --wait && xcrun stapler staple \"$APP\""
