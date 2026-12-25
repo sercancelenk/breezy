@@ -166,33 +166,22 @@ private func reserve(_ url: URL, _ size: Double) throws {
     let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
                                             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
     rep.size = size
+    host.layer.map(smoothCapsules)
     host.cacheDisplay(in: host.bounds, to: rep)
     let file = URL(fileURLWithPath: try #require(output)).appendingPathComponent(name + (dark ? "-dark" : "-light") + ".jpg")
     try rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9])?.write(to: file)
-    try probe(host, window, file.deletingPathExtension().path)
     window.orderOut(nil)
     window.contentView = nil
 }
 
-/// GEÇİCİ: kapsül kenarlarındaki çizim izine karşı başka yolları dener.
-@MainActor private func probe(_ host: NSView, _ window: NSWindow, _ base: String) throws {
-    guard base.hasSuffix("confirm-light") || base.hasSuffix("overview-light") else { return }
-    try host.dataWithPDF(inside: host.bounds).write(to: URL(fileURLWithPath: base + "-pdf.pdf"))
-    let w = Int(host.bounds.width * 2), h = Int(host.bounds.height * 2)
-    for flipped in [false, true] {
-        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let layer = host.layer else { return }
-        if flipped { c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: 2, y: -2) } else { c.scaleBy(x: 2, y: 2) }
-        if flipped { (layer.presentation() ?? layer).render(in: c) } else { layer.render(in: c) }
-        if let i = c.makeImage() {
-            try NSBitmapImageRep(cgImage: i).representation(using: .jpeg, properties: [.compressionFactor: 0.9])?
-                .write(to: URL(fileURLWithPath: base + "-layer\(flipped ? 2 : 1).jpg"))
-        }
+/// Bellek içi çizimde tam yuvarlak uçlu düğmelerin kenarlığı uçlarda ince çizgi bırakıyor; ekranda böyle değil.
+@MainActor private func smoothCapsules(_ layer: CALayer) {
+    let h = min(layer.bounds.width, layer.bounds.height)
+    if layer.borderWidth > 0 {
+        print("kenarlık", type(of: layer), layer.bounds.size, layer.cornerRadius, layer.cornerCurve.rawValue)
+        if layer.cornerRadius * 2 >= h - 1 { layer.cornerCurve = .circular; layer.cornerRadius = h / 2 - 0.01 }
     }
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-    p.arguments = ["-x", "-o", "-t", "jpg", "-l", "\(window.windowNumber)", base + "-screen.jpg"]
-    try p.run(); p.waitUntilExit()
+    layer.sublayers?.forEach(smoothCapsules)
 }
 
 @MainActor @Test(.enabled(if: output != nil && fakeHome != nil)) func sitePictures() async throws {
