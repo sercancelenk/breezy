@@ -22,7 +22,7 @@ jobs:
           CFFIXED_USER_HOME="$RUNNER_TEMP/ev" BREEZY_SITE_PICTURES="$RUNNER_TEMP/cikti" swift test --skip-build --filter sitePictures
       - if: always()
         run: |
-          for f in "$RUNNER_TEMP"/cikti/*.jpg; do
+          for f in "$RUNNER_TEMP"/cikti/*; do
             [ -e "$f" ] || continue
             echo "@@$(basename "$f")"
             base64 -b 20000 -i "$f"
