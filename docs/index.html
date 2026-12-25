@@ -136,36 +136,29 @@ section.block{padding:clamp(72px,10vw,140px) 0 0}
 .stage{position:relative;border-radius:28px;overflow:hidden;background:
   radial-gradient(80% 80% at 100% 0%,rgba(97,31,105,.16),transparent 60%),
   linear-gradient(160deg,var(--tint) 0%,var(--tint-2) 100%);
-  padding:clamp(28px,4vw,48px) 0 0 clamp(28px,4vw,48px);aspect-ratio:7/6}
-.stage .window{width:150%;border-bottom-left-radius:0;border-bottom-right-radius:0}
+  padding:clamp(14px,2.4vw,32px)}
 .dev-note{margin-top:28px;padding-top:24px;border-top:1px solid var(--line)}
 .dev-note p{color:var(--muted);font-size:16px;margin-top:8px}
 
-/* Downloads ve Documents */
+/* Belgeler, Masaüstü, İndirilenler */
 .split{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(32px,5vw,80px);align-items:center}
 .facts{list-style:none;margin:28px 0 0;padding:0;border-top:1px solid var(--line)}
 .facts li{display:grid;grid-template-columns:7.5em 1fr;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);font-size:16px}
 .facts dt,.facts .k{font-weight:650}
 .facts .v{color:var(--muted)}
 
-/* Büyük öğeler */
+/* Büyük dosyalar */
 .band{margin-top:clamp(72px,10vw,140px);background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:clamp(64px,8vw,110px) 0 0;overflow:hidden}
 .band-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);align-items:end}
 .thresholds{list-style:none;margin:20px 0 0;padding:4px;display:inline-flex;flex-wrap:wrap;gap:4px;background:var(--tint);border:1px solid var(--line);border-radius:12px}
 .thresholds li{font-size:14px;font-weight:600;padding:6px 12px;border-radius:9px;color:var(--muted)}
 .thresholds li.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.band-shot{max-width:1040px;margin:clamp(40px,6vw,72px) auto 0;height:clamp(220px,40vw,520px);overflow:hidden;position:relative}
-.band-shot .window{border-bottom-left-radius:0;border-bottom-right-radius:0}
-.band-shot::after{content:"";position:absolute;inset:auto 0 0 0;height:30%;background:linear-gradient(transparent,var(--surface));pointer-events:none}
+.band-shot{max-width:1040px;margin:clamp(40px,6vw,72px) auto 0;padding-bottom:clamp(48px,6vw,80px)}
 
 /* Güvenli temizlik */
 .flow-grid{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:clamp(32px,6vw,96px);align-items:center;margin-top:56px}
 .zoom{position:relative;overflow:hidden;border-radius:24px;box-shadow:var(--shadow);background:#2a2430}
-.zoom img{position:absolute;max-width:none}
-.zoom-confirm{aspect-ratio:1.28}
-.zoom-confirm img{width:217.4%;left:-58.7%;top:-54.2%}
-.zoom-ai{aspect-ratio:1.48}
-.zoom-ai img{width:196%;left:-48%;top:-58.7%}
+.zoom img{display:block;width:100%;height:auto}
 .steps{list-style:none;margin:0;padding:0;counter-reset:s}
 .steps li{position:relative;padding:0 0 26px 52px;counter-increment:s}
 .steps li::before{content:counter(s);position:absolute;left:0;top:-2px;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;background:var(--tint);color:var(--eyebrow);border:1px solid var(--line)}
@@ -212,6 +205,7 @@ section.block{padding:clamp(72px,10vw,140px) 0 0}
 .tool li{padding:12px 0;border-top:1px solid var(--line);font-size:15.5px;color:var(--muted);display:flex;gap:12px;align-items:baseline}
 .tool li .tag{flex:none}
 .caption{font-size:13px;color:var(--muted);margin-top:10px}
+.shot-note{text-align:center;margin-top:18px}
 
 /* Gizlilik */
 .privacy{margin-top:clamp(72px,10vw,140px);background:linear-gradient(165deg,var(--aub) 0%,#4e1752 60%,var(--plum) 100%);color:#fff;border-radius:32px;padding:clamp(32px,6vw,80px);position:relative;overflow:hidden;isolation:isolate}
@@ -277,15 +271,12 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
   .topnav a:not(.cta){display:none}
   .explain-grid,.split,.band-head,.flow-grid,.ai-panel,.install-grid,.tools{grid-template-columns:minmax(0,1fr)}
   .split .copy{order:-1}
-  .stage{aspect-ratio:auto;height:clamp(260px,70vw,520px)}
-  .stage .window{width:120%}
 }
 @media (max-width:640px){
   body{font-size:16px}
   .trust ul{grid-template-columns:1fr}
   .trust li{border-left:0;padding:0}
   .promises{grid-template-columns:1fr}
-  .stage .window{width:160%}
   .facts li{grid-template-columns:1fr;gap:2px}
   .hero-actions{flex-direction:column}
   table,thead,tbody,tr,th,td{display:block}
@@ -332,10 +323,11 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
   <figure class="wrap hero-shot" style="margin-block:0">
     <div class="window">
       <picture>
-        <source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)">
-        <img src="images/overview-light.webp" width="2560" height="1920" fetchpriority="high" alt="Breezy genel bakış ekranı: 72,18 GB bulunan alan, kategori hapları ve her önbellek için silinirse ne olacağını, güven seviyesini ve kendiliğinden geri gelip gelmediğini gösteren kartlar.">
-      </picture>
+            <source srcset="images/overview-dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/overview-light.webp" width="2560" height="1920" fetchpriority="high" alt="Breezy genel bakış ekranı: 38,6 GB boş alan, diski neyin kapladığını gösteren çubuk ve 20,6 GB güvenle temizlenebilir önerisi. Önbellek kartlarında silinirse ne olacağı yazıyor.">
+          </picture>
     </div>
+    <figcaption class="caption shot-note">Ekran görüntülerindeki dosyalar örnek veridir.</figcaption>
   </figure>
 </header>
 
@@ -372,9 +364,9 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
         <div class="stage">
           <div class="window">
             <picture>
-              <source srcset="images/developer-dark.webp" media="(prefers-color-scheme: dark)">
-              <img src="images/developer-light.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Geliştirici artifact'ları ekranı: target, .venv ve node_modules klasörleri, her biri Komutla geri gelir etiketiyle. Son 7 günde değişen öğe seçili değil.">
-            </picture>
+            <source srcset="images/developer-dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/developer-light.webp" width="2240" height="1680" loading="lazy" decoding="async" alt="Geliştirici çıktıları ekranı: target, .venv ve node_modules klasörleri, her biri Sen karar ver ve Komutla geri gelir etiketiyle. Hiçbiri seçili değil.">
+          </picture>
           </div>
         </div>
       </div>
@@ -384,7 +376,10 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
   <section class="block" aria-labelledby="files-h">
     <div class="wrap split">
       <div class="window">
-        <img src="images/documents-light.webp" width="1180" height="800" loading="lazy" decoding="async" alt="Belgeler sayfası, örnek verilerle: klasörler büyükten küçüğe sıralı, 18,2 GB'lık film klasörü seçilmiş, içindeki iki dosya Seçtiğin klasöre dahil diye işaretli.">
+        <picture>
+            <source srcset="images/documents-dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/documents-light.webp" width="2240" height="1680" loading="lazy" decoding="async" alt="Belgeler sayfası: klasörler büyükten küçüğe sıralı, 9,4 GB'lık film klasörü seçilmiş, içindeki iki dosya Seçtiğin klasöre dahil diye işaretli.">
+          </picture>
       </div>
       <div class="copy">
         <p class="eyebrow">Dosyalarım</p>
@@ -417,7 +412,7 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
         <div class="window">
           <picture>
             <source srcset="images/large-items-dark.webp" media="(prefers-color-scheme: dark)">
-            <img src="images/large-items-light.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Büyük öğeler taraması: 59,87 GB bulundu, Hiçbiri otomatik seçilmez notu ve Geri gelmez olarak işaretli büyük klasörler.">
+            <img src="images/large-items-light.webp" width="2240" height="1680" loading="lazy" decoding="async" alt="Büyük dosyalar sayfası: 1 GB ve üzeri 14 öğe, toplam 95,1 GB. Hiçbiri kendiliğinden seçilmez notu ve boyutlarına göre sıralı liste.">
           </picture>
         </div>
       </div>
@@ -435,7 +430,7 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
         <div class="zoom zoom-confirm">
           <picture>
             <source srcset="images/confirm-dark.webp" media="(prefers-color-scheme: dark)">
-            <img src="images/confirm-light.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="Onay penceresi: 27 öğe, 37,35 GB. Öğeler silinmez, Çöp Kutusu'na taşınır. Geri gelmeyebilecek 3 öğe listede uyarı işaretiyle gösteriliyor.">
+            <img src="images/confirm-light.webp" width="1240" height="962" loading="lazy" decoding="async" alt="Onay penceresi: 4 öğe, 25,3 GB. Öğeler silinmez, Çöp Kutusu'na taşınır. Her satırda tam yol, boyut ve dosya sayısı, birinde İçinde bir git deposu var uyarısı.">
           </picture>
         </div>
         <ol class="steps">
@@ -463,7 +458,10 @@ footer{margin-top:clamp(80px,10vw,140px);border-top:1px solid var(--line);paddin
         <p class="note">Yerel bir modelle (ör. Ollama) hiçbir veri Mac'inden çıkmaz. AI kuralın uyarılarını gevşetemez, güveni en fazla bir seviye artırabilir. Uygulama AI olmadan da tam çalışır.</p>
       </div>
       <div class="zoom zoom-ai">
-        <img src="images/ai-preview-dark.webp" width="2560" height="1920" loading="lazy" decoding="async" alt="AI'a gönderilecek veri penceresi: Yalnızca metadata gider, dosya içeriği gönderilmez. Önizlenen JSON yalnızca yol, boyut, yaş ve kural bilgisini içeriyor, örneğin ~/Projects/blog/node_modules.">
+        <picture>
+            <source srcset="images/ai-preview-dark.webp" media="(prefers-color-scheme: dark)">
+            <img src="images/ai-preview-light.webp" width="1280" height="870" loading="lazy" decoding="async" alt="AI'a gönderilecek veri penceresi: Yalnızca metadata gider, dosya içeriği gönderilmez. Önizlenen JSON yalnızca yol, boyut, yaş ve kural bilgisini içeriyor.">
+          </picture>
       </div>
     </div>
   </section>
