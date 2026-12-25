@@ -56,7 +56,7 @@ struct DiskHero<Actions: View>: View {
         return [
             Part(id: "Temizlenebilir", bytes: clean, color: Theme.mint),
             Part(id: "Dosyaların", bytes: files, color: Theme.amber),
-            Part(id: files > 0 ? "macOS, uygulamalar, ölçülemeyen" : "Kullanılan", bytes: disk.used - clean - files, color: Theme.teal),
+            Part(id: files > 0 ? "macOS ve diğer" : "Kullanılan", bytes: disk.used - clean - files, color: Theme.teal),
             Part(id: "macOS açabilir", bytes: disk.purgeable, color: .white.opacity(0.45)),
             Part(id: "Boş", bytes: disk.free, color: .white.opacity(0.16)),
         ].filter { $0.bytes > 0 }

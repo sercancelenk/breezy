@@ -23,7 +23,7 @@ private final class FreeSpace: @unchecked Sendable {
     let t = try TempDir(); defer { t.remove() }
     let log = try t.file("Library/Logs/a.log", bytes: 10_000)
     let m = model(t)
-    await m.scan(); await m.clean()
+    await m.scan(); await m.clean(m.chosen())
     #expect(!FileManager.default.fileExists(atPath: log.path))
     let later = model(t)                              // uygulama yeniden açıldı
     let item = try #require(later.history.first?.items.first)
@@ -37,7 +37,7 @@ private final class FreeSpace: @unchecked Sendable {
     let t = try TempDir(); defer { t.remove() }
     try t.file("Library/Logs/a.log", bytes: 10_000)
     let space = FreeSpace(), m = model(t, space)
-    await m.scan(); await m.clean()
+    await m.scan(); await m.clean(m.chosen())
     space.free = 41
     await m.refreshDisk()
     #expect(m.gain == nil)
@@ -54,8 +54,18 @@ private final class FreeSpace: @unchecked Sendable {
     let t = try TempDir(); defer { t.remove() }
     try t.file("Library/Logs/a.log", bytes: 10_000)
     let m = model(t)
-    await m.scan(); await m.clean()
+    await m.scan(); await m.clean(m.chosen())
     _ = await m.restore(try #require(m.history.first?.items.first))
+    await m.refreshDisk()
+    #expect(m.gain == nil)
+}
+
+@MainActor @Test func finderPutBackIsNotReportedAsAGain() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let log = try t.file("Library/Logs/a.log", bytes: 10_000)
+    let m = model(t)
+    await m.scan(); await m.clean(m.chosen())
+    try FileManager.default.moveItem(atPath: try #require(m.history.first?.items.first?.trashed), toPath: log.path)
     await m.refreshDisk()
     #expect(m.gain == nil)
 }

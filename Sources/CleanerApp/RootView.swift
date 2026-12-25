@@ -4,11 +4,16 @@ import AI
 import Cleaning
 import CleanerCore
 
+private struct Confirmation: Identifiable {
+    let id = UUID()
+    let items: [Finding]
+}
+
 struct RootView: View {
     @Environment(ScanViewModel.self) private var model
     @Environment(AppsMonitor.self) private var apps
     @State var filter: SidebarFilter = .all
-    @State private var showConfirm = false
+    @State private var confirming: Confirmation?
     @State private var aiPrompt: AIPrompt?
     @State private var aiNotice: String?
     @State private var hasFDA = true
@@ -48,7 +53,7 @@ struct RootView: View {
                 }
             }
         }
-        .sheet(isPresented: $showConfirm) { ConfirmSheet(scope: scope) }
+        .sheet(item: $confirming) { ConfirmSheet(items: $0.items) }
         .sheet(item: $aiPrompt) { AIPreviewSheet(prompt: $0) }
         .alert("AI kullanılamıyor", isPresented: Binding(get: { aiNotice != nil }, set: { if !$0 { aiNotice = nil } })) {
             Button("Ayarları aç") { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) }
@@ -294,8 +299,8 @@ struct RootView: View {
             }
             Button("Seçimi temizle") { model.clearSelection(in: scope) }
                 .buttonStyle(SoftButtonStyle()).disabled(chosen.count == 0)
-            Button { showConfirm = true } label: { Label("Çöp Kutusu'na taşı", systemImage: "trash.fill") }
-                .buttonStyle(AuroraButtonStyle()).disabled(chosen.count == 0 || model.phase == .cleaning)
+            Button { confirming = Confirmation(items: model.chosen(in: scope)) } label: { Label("Çöp Kutusu'na taşı", systemImage: "trash.fill") }
+                .buttonStyle(AuroraButtonStyle()).disabled(chosen.count == 0 || !model.canClean)
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

@@ -52,6 +52,8 @@ private struct SlowRule: Rule {
     let m = model(t, engine: RuleEngine(rules: [SlowRule(category: .logs)]))
     m.startScan()
     #expect(m.summary(.category(.logs)).state == .scanning)
+    await m.clean([])                                 // tarama sürerken temizlik başlamaz
+    #expect(m.phase == .scanning && !m.canClean)
     m.cancelScan()
     await m.scanTask?.value
     #expect(m.summary(.category(.logs)).state == .notScanned)
@@ -76,7 +78,7 @@ private struct SlowRule: Rule {
     try t.file("Library/Logs/a.log", bytes: 10_000)
     let m = model(t)
     await m.scan()
-    await m.clean()
+    await m.clean(m.chosen())
     #expect(m.summary(.category(.logs)).state == .clean)
 }
 
@@ -116,6 +118,6 @@ private struct SlowRule: Rule {
     m.clearSelection(in: .category(.logs))
     #expect(m.selection(in: .category(.logs)).count == 0 && m.selection(in: .category(.xcode)).count == 1)
     m.selectRecommended(in: .category(.logs))
-    await m.clean(scope: .category(.logs))
+    await m.clean(m.chosen(in: .category(.logs)))
     #expect(m.findings.map(\.category) == [.xcode] && m.selection(in: .smart).count == 1)
 }

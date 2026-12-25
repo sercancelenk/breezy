@@ -48,7 +48,7 @@ private func makeModel(_ t: TempDir, findings: [Finding], trasher: any Trasher =
     let a = finding(t, "a", 10, .high), b = finding(t, "b", 20, .high)
     let m = makeModel(t, findings: [a, b], trasher: StubTrasher(failing: [b.url.path]))
     await m.scan()
-    await m.clean()
+    await m.clean(m.chosen())
     #expect(m.phase == .done)
     #expect(m.report?.trashed.map(\.id) == [a.id])
     #expect(m.report?.failures.map(\.finding.id) == [b.id])
@@ -77,6 +77,10 @@ private func makeModel(_ t: TempDir, findings: [Finding], trasher: any Trasher =
     #expect(m.aiError == nil)
 }
 
+@MainActor private func cleanSelection(_ m: ScanViewModel?) async {
+    if let m { await m.clean(m.chosen()) }
+}
+
 private final class Box: @unchecked Sendable { var model: ScanViewModel? }
 
 private struct HookHTTP: HTTPClient {
@@ -100,7 +104,7 @@ private struct FailingHTTP: HTTPClient {
     let med = finding(t, "m", 10, .medium), hi = finding(t, "h", 20, .high)
     let box = Box()
     let http = HookHTTP(reply: #"{"content":[{"text":"[{\"i\":0,\"confidence\":\"high\",\"reason\":\"ok\"}]"}]}"#) {
-        await box.model?.clean()
+        await cleanSelection(box.model)
     }
     let m = makeModel(t, findings: [med, hi], http: http)
     box.model = m

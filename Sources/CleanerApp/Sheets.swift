@@ -6,7 +6,8 @@ import CleanerCore
 struct ConfirmSheet: View {
     @Environment(ScanViewModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    var scope: ScanViewModel.Scope = .smart
+    /// Ekran açılırkenki seçim; sonradan biten tarama bu listeyi değiştirmez.
+    let items: [Finding]
     @State private var acceptsSync = false
     /// Çöp Kutusu boşalınca hemen açılacak alan; ölçülene kadar nil.
     @State private var reclaimable: Int64?
@@ -14,14 +15,15 @@ struct ConfirmSheet: View {
     @State private var closedApps = 0
 
     var body: some View {
-        let run = model.dryRun(scope: scope)
+        let _ = closedApps
+        let run = model.dryRun(items), moving = run.movable(includingSynced: acceptsSync)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
                 Image(systemName: "trash.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 42, height: 42).background(Theme.aurora, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Çöp Kutusu'na taşı").font(.system(size: 20, weight: .bold))
-                    Text("\(run.allowed.count) öğe • \(Format.bytes(run.totalBytes))")
+                    Text("\(moving.count) öğe • \(Format.bytes(moving.reduce(0) { $0 + $1.size }))")
                         .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
                 }
             }
@@ -55,18 +57,17 @@ struct ConfirmSheet: View {
                 Button("İptal") { dismiss() }.buttonStyle(SoftButtonStyle()).keyboardShortcut(.cancelAction)
                 Button("Çöp Kutusu'na taşı") {
                     dismiss()
-                    Task { await model.clean(scope: scope, includingSynced: acceptsSync) }
+                    Task { await model.clean(items, includingSynced: acceptsSync) }
                 }
                 .buttonStyle(AuroraButtonStyle())
                 .keyboardShortcut(.defaultAction)
-                .disabled(run.allowed.allSatisfy { $0.isSynced && !acceptsSync })
+                .disabled(moving.isEmpty || !model.canClean)
             }
         }
         .padding(24)
         .frame(width: 620)
         .background(Theme.canvas)
-        .id(closedApps)
-        .task { reclaimable = await ScanViewModel.reclaimable(run.allowed) }
+        .task { reclaimable = await ScanViewModel.reclaimable(items) }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
             closedApps += 1
         }

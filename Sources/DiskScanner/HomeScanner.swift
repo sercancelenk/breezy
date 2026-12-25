@@ -143,7 +143,7 @@ private final class Run: @unchecked Sendable {
                 }
             case S_IFDIR:
                 // Başka bir disk ya da bağlı birim (ör. ~/OrbStack) sayılmaz.
-                guard st.st_dev == device else { continue }
+                guard st.st_dev == device else { own.mounts += 1; continue }
                 let name = String(cString: raw)
                 if job.depth == 0, name == ".Trash" { continue }
                 if name == "objects" || name == "refs" { names.insert(name) }
@@ -175,6 +175,7 @@ private final class Run: @unchecked Sendable {
         job.node.cloudFiles += part.cloudFiles
         job.node.cloudBytes += part.cloudBytes
         job.node.repositories += part.repositories
+        job.node.mounts += part.mounts
         if let n = part.newest, job.node.newest.map({ n > $0 }) ?? true { job.node.newest = n }
         if part.path == job.path {
             job.node.children += part.children
@@ -200,7 +201,7 @@ private final class Run: @unchecked Sendable {
             if job.isWhole {
                 node = FolderNode(path: node.path, kind: .whole, bytes: node.bytes, files: node.files, newest: node.newest,
                                   unreadable: node.unreadable, cloudFiles: node.cloudFiles, cloudBytes: node.cloudBytes,
-                                  repositories: node.repositories, inode: node.inode)
+                                  repositories: node.repositories, mounts: node.mounts, inode: node.inode)
             } else {
                 node.children.sort { $0.bytes > $1.bytes }
             }

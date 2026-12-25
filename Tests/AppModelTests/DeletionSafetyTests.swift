@@ -53,7 +53,7 @@ import Cleaning
     let m = model(t, trasher: trash, excluded: ["Library/Caches/CocoaPods/keep"])
     await m.scan()
     m.selected = Set(m.findings.map(\.id))
-    await m.clean()
+    await m.clean(m.chosen())
     #expect(await trash.trashed.isEmpty)
 }
 
@@ -65,7 +65,7 @@ import Cleaning
     await m.scan()
     m.selected = Set(m.findings.map(\.id))
     m.settings.excludedPaths = [dir.path]
-    await m.clean()
+    await m.clean(m.chosen())
     #expect(await trash.trashed.isEmpty)
 }
 
@@ -131,6 +131,6 @@ import Cleaning
     await m.scan()
     #expect(m.selected.count == 1)
     m.settings.excludedPaths = [keep.path]
-    await m.clean()
+    await m.clean(m.chosen())
     #expect(await trash.trashed.isEmpty && m.report?.failures.count == 1)
 }

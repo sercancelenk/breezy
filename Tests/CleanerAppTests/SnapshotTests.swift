@@ -95,13 +95,13 @@ private struct DemoTree: TreeScanning {
     _ = try render(screen(m, .folder(.downloads)), "7-indirilenler-koyu", size: size, dark: true)
     m.files.toggle(try #require(m.files.tree?.node(at: t.url.path + "/Documents/arşiv")))
     m.files.toggle(try #require(m.files.tree?.node(at: t.url.path + "/Documents/breezy")))
-    _ = try render(ConfirmSheet(scope: .files(nil)).environment(m), "8-onay", size: CGSize(width: 620, height: 620), dark: false)
+    _ = try render(ConfirmSheet(items: m.chosen(in: .files(nil))).environment(m), "8-onay", size: CGSize(width: 620, height: 620), dark: false)
 }
 
 @MainActor @Test func historyAndResultRender() async throws {
     let t = try TempDir(); defer { t.remove() }
     let m = try demoModel(t, trasher: StubTrasher(failing: [t.url.path + "/Library/Logs/app.log"], folder: t.url.appendingPathComponent(".Trash")))
-    await m.refreshDisk(); await m.scan(); await m.clean()
+    await m.refreshDisk(); await m.scan(); await m.clean(m.chosen())
     let size = CGSize(width: 1180, height: 800)
     _ = try render(screen(m), "9-sonuc", size: size, dark: false)
     #expect(try render(screen(m, .history), "10-son-temizlikler", size: size, dark: false).pixelsWide >= 1180)

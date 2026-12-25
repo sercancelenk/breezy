@@ -101,9 +101,14 @@ struct FilesPage<Banners: View>: View {
             let rows = rows
             modePicker
             if rows.isEmpty {
+                if !files.isScanning, (files.root(folder)?.unreadable ?? 0) > 0, folder != nil {
+                    EmptyState(symbol: "lock.fill", title: "Bu klasörü okuyamıyoruz",
+                               message: "Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi'nden Breezy'ye izin verip yeniden tara.") { EmptyView() }
+                } else {
                 EmptyState(symbol: files.isScanning ? "hourglass" : "checkmark.circle.fill",
                            title: files.isScanning ? "Ölçülüyor…" : "Burada büyük bir şey yok",
                            message: files.isScanning ? "Klasörler bittikçe buraya düşer." : emptyMessage) { EmptyView() }
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 4) {

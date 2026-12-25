@@ -22,15 +22,17 @@ public struct FolderNode: Sendable, Identifiable, Equatable {
     public var cloudFiles: Int
     public var cloudBytes: Int64
     public var repositories: Int
+    /// İçine bağlanmış başka diskler; klasörle birlikte taşınmamaları için sayılır.
+    public var mounts: Int
     /// Büyükten küçüğe; `HomeScanner.floor` altındakiler yalnızca `restBytes`/`restCount` içinde sayılır.
     public var children: [FolderNode]
     public var restBytes: Int64
     public var restCount: Int
 
     public init(path: String, kind: Kind, bytes: Int64, files: Int = 1, newest: Date? = nil, unreadable: Int = 0,
-                cloudFiles: Int = 0, cloudBytes: Int64 = 0, repositories: Int = 0, children: [FolderNode] = [],
+                cloudFiles: Int = 0, cloudBytes: Int64 = 0, repositories: Int = 0, mounts: Int = 0, children: [FolderNode] = [],
                 restBytes: Int64 = 0, restCount: Int = 0, inode: UInt64 = 0) {
-        self.inode = inode
+        self.inode = inode; self.mounts = mounts
         self.path = path; self.kind = kind; self.bytes = bytes; self.files = files; self.newest = newest
         self.unreadable = unreadable; self.cloudFiles = cloudFiles; self.cloudBytes = cloudBytes
         self.repositories = repositories; self.children = children; self.restBytes = restBytes; self.restCount = restCount

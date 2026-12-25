@@ -6,8 +6,15 @@ import Safety
 public struct DryRun: Sendable, Equatable {
     public let allowed: [Finding]
     public let rejected: [Finding]
+    /// Uygulaması açık olduğu için şu an atlanacaklar.
+    public var inUse: Set<String> = []
     public var needsSyncConsent: Bool { allowed.contains(where: \.isSynced) }
     public var totalBytes: Int64 { allowed.reduce(0) { $0 + $1.size } }
+
+    /// Şu an onaylansa gerçekten taşınacaklar.
+    public func movable(includingSynced: Bool) -> [Finding] {
+        allowed.filter { !inUse.contains($0.id) && (includingSynced || !$0.isSynced) }
+    }
 }
 
 public struct CleanReport: Sendable {
@@ -39,7 +46,7 @@ public struct Cleaner: Sendable {
 
     public func preview(_ findings: [Finding]) -> DryRun {
         let apps = openApps()
-        var allowed: [Finding] = [], rejected: [Finding] = []
+        var allowed: [Finding] = [], rejected: [Finding] = [], inUse = Set<String>()
         for var f in findings {
             if let denial = gate.denial(for: f.url) {
                 f.blockReason = denial.message
@@ -48,10 +55,11 @@ public struct Cleaner: Sendable {
             }
             if let app = AppInUse.user(of: f, home: gate.home, among: apps) {
                 f.warnings.append("\(app.name) açık. Şimdi kapatırsan taşınır, açık kalırsa atlanır.")
+                inUse.insert(f.id)
             }
             allowed.append(f)
         }
-        return DryRun(allowed: allowed, rejected: rejected)
+        return DryRun(allowed: allowed, rejected: rejected, inUse: inUse)
     }
 
     /// Taramaya güvenmez: her öğe taşınmadan hemen önce yeniden sınanır, uymayan nedeniyle atlanır.
@@ -78,19 +86,23 @@ public struct Cleaner: Sendable {
         if let app = AppInUse.user(of: f, home: gate.home, among: openApps()) {
             return skip("\(app.name) açık; kapatıp yeniden dene.")
         }
+        // Kendiliğinden geri gelenler sürekli değişir; kişisel ve geri gelmeyen öğelerde yeni içerik varsa dokunulmaz.
+        let grown = !f.impact.preselectable && FileIdentity(of: f.url) == f.identity ? newContent(in: f) : nil
+        // Kimlik en son bakılır: içeriği saymak uzun sürebilir.
         guard let identity = FileIdentity(of: f.url) else {
             return .init(finding: f, message: "Artık yerinde değil.", isGone: true)
         }
         guard identity == f.identity else { return skip("Taramadan sonra yerine başka bir öğe gelmiş; yeniden tara.") }
-        // Kendiliğinden geri gelenler sürekli değişir; kişisel ve geri gelmeyen öğelerde yeni içerik varsa dokunulmaz.
-        if !f.impact.preselectable, hasGrown(f) { return skip("Taramadan sonra değişti; yeniden tarayıp bir daha bak.") }
-        return nil
+        return grown.map(skip)
     }
 
-    private func hasGrown(_ f: Finding) -> Bool {
+    private func newContent(in f: Finding) -> String? {
         let now = DirectorySizer.measure(f.url)
-        if let old = f.newest, let new = now.newest, new > old { return true }
+        if now.mounts > 0 { return "İçinde bağlı başka bir disk var; önce onu çıkar." }
+        if now.unreadable > 0 { return "İçinde okuyamadığımız yerler var; ne silineceğini göremiyoruz." }
+        let isNewer = f.newest.flatMap { old in now.newest.map { $0 > old } } ?? false
         // Taşınan dosya eski tarihini korur; onu sayı ele verir.
-        return f.fileCount.map { now.files > $0 } ?? false
+        let hasMore = f.fileCount.map { now.files > $0 } ?? false
+        return isNewer || hasMore ? "Taramadan sonra değişti; yeniden tarayıp bir daha bak." : nil
     }
 }

@@ -66,13 +66,16 @@ private func rel(_ t: TempDir, _ n: FolderNode) -> String { String(n.path.dropFi
     try t.dir("w/b")
     try FileManager.default.linkItem(at: a, to: t.url.appendingPathComponent("w/b/same.bin"))
     try FileManager.default.linkItem(at: a, to: t.url.appendingPathComponent("w/a/again.bin"))
+    try t.file("w/b/.DS_Store", bytes: 6_000)
     for i in 0..<30 { try t.file("w/b/k\(i % 5)/f\(i).bin", bytes: 9_000 + i * 500) }
     try FileManager.default.createSymbolicLink(at: t.url.appendingPathComponent("w/link"), withDestinationURL: a)
     let root = try scan(t, floor: 0)
     for p in ["w", "w/a", "w/b", "w/b/k1"] {
         let url = t.url.appendingPathComponent(p)
         #expect(root.node(at: url.path)?.bytes == (try du(url)), "\(p)")
-        #expect(root.node(at: url.path)?.bytes == DirectorySizer.measure(url).bytes, "\(p)")
+        // Silmeden önceki "değişti mi?" kontrolü iki ölçümü karşılaştırır; sayıları aynı olmalı.
+        let node = try #require(root.node(at: url.path)), size = DirectorySizer.measure(url)
+        #expect(node.bytes == size.bytes && node.files == size.files && node.newest == size.newest, "\(p)")
     }
 }
 

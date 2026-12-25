@@ -52,7 +52,7 @@ private func film(_ t: TempDir) throws {
     let chosen = m.selection(in: .files(.documents))
     #expect(chosen.count == 1 && chosen.bytes == folder.bytes)
     let before = m.summary(.folder(.documents)).bytes
-    await m.clean(scope: .files(.documents))
+    await m.clean(m.chosen(in: .files(.documents)))
     #expect(await trash.trashed.map(\.path) == [folder.path])
     #expect(m.summary(.folder(.documents)).bytes == before - folder.bytes && m.files.selection.paths.isEmpty)
 }
@@ -79,7 +79,7 @@ private func film(_ t: TempDir) throws {
     m.settings.excludedPaths = [folder.path + "/b.mov"]
     #expect(m.files.blockReason(folder)?.contains("b.mov") == true)
     #expect(m.selection(in: .files(nil)).count == 0)
-    await m.clean(scope: .files(nil))
+    await m.clean(m.chosen(in: .files(nil)))
     #expect(await trash.trashed.isEmpty)
     m.files.clearSelection(in: nil)
     m.files.toggle(try node(m, t, "Documents/film/a.mov"))
@@ -159,12 +159,12 @@ private struct FixedTree: TreeScanning {
     let m = model(t, trasher: trash, synced: { $0.path.contains("/Documents/") })
     await m.files.scan()
     m.files.toggle(try node(m, t, "Documents/film")); m.files.toggle(try node(m, t, "Movies/c.mov"))
-    let run = m.dryRun(scope: .files(nil))
+    let run = m.dryRun(m.chosen(in: .files(nil)))
     #expect(run.needsSyncConsent && run.allowed.first { $0.isSynced }?.warnings.contains { $0.contains("iCloud") } == true)
-    await m.clean(scope: .files(nil))
+    await m.clean(m.chosen(in: .files(nil)))
     #expect(await trash.trashed.map(\.lastPathComponent) == ["c.mov"])
     #expect(m.report?.failures.first?.message.contains("ayrı onay") == true)
-    await m.clean(scope: .files(nil), includingSynced: true)
+    await m.clean(m.chosen(in: .files(nil)), includingSynced: true)
     #expect(await trash.trashed.map(\.lastPathComponent) == ["c.mov", "film"])
 }
 
@@ -174,7 +174,7 @@ private struct FixedTree: TreeScanning {
     let m = model(t)
     await m.files.scan()
     m.files.toggle(try node(m, t, "dev/p"))
-    let f = try #require(m.dryRun(scope: .files(nil)).allowed.first)
+    let f = try #require(m.dryRun(m.chosen(in: .files(nil))).allowed.first)
     #expect(f.warnings.contains { $0.contains("git") } && f.warnings.contains { $0.contains("7 gün") })
     #expect(f.verdict != .recommended && f.impact.userData)
 }
@@ -188,11 +188,11 @@ private struct FixedTree: TreeScanning {
     await m.scan(); await m.files.scan()
     m.clearSelection(in: .smart)
     m.files.toggle(try node(m, t, "Library/Caches/CocoaPods/ic"))
-    await m.clean(scope: .files(nil))
+    await m.clean(m.chosen(in: .files(nil)))
     #expect(m.findings.first { $0.category == .cache }?.size == 0)
     let before = try #require(m.files.tree).bytes
     m.selectRecommended(in: .category(.logs))
-    await m.clean(scope: .category(.logs))
+    await m.clean(m.chosen(in: .category(.logs)))
     #expect(try #require(m.files.tree).bytes <= before - 90_000)
 }
 
@@ -229,7 +229,7 @@ private struct SlowTree: TreeScanning {
     let movies = try node(m, t, "Movies")
     #expect(m.files.blockReason(movies)?.contains("ölçülüyor") == true)
     m.files.toggle(try node(m, t, "Documents/a"))
-    await m.clean(scope: .files(nil))                 // tarama sürerken taşınan öğe geri gelmez
+    await m.clean(m.chosen(in: .files(nil)))                 // tarama sürerken taşınan öğe geri gelmez
     latch.release()
     await m.files.task?.value
     #expect(m.files.tree?.node(at: t.url.path + "/Documents/a") == nil && m.files.tree?.bytes == 6_000)
@@ -244,6 +244,76 @@ private struct SlowTree: TreeScanning {
     m.files.cancel(); latch.release()
     await m.files.task?.value
     #expect(m.files.tree == nil && !m.files.isScanning && m.summary(.large).state == .notScanned)
+}
+
+/// Üst klasör henüz bitmeden taşınan öğe, klasör bitince de geri gelmez.
+@MainActor @Test func itemTrashedBeforeItsParentFinishesStaysGone() async throws {
+    struct Tree: TreeScanning {
+        let first: Latch, last: Latch
+        func scan(home: URL, cancel: CancelFlag, onNode: @escaping @Sendable (FolderNode, String) -> Void) -> FolderNode? {
+            let h = home.path
+            var iso = FolderNode(path: h + "/Downloads/big.iso", kind: .file, bytes: 4_000)
+            iso.inode = FileIdentity(of: iso.url)?.inode ?? 0
+            let downloads = folder(h + "/Downloads", 5_000, [iso])
+            onNode(iso, downloads.path); first.wait()
+            onNode(downloads, h); last.wait()
+            return folder(h, 5_000, [downloads])
+        }
+    }
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Downloads/big.iso")
+    let first = Latch(), last = Latch(), m = model(t, scanner: Tree(first: first, last: last))
+    m.files.start()
+    while m.files.tree?.children.isEmpty != false { await Task.yield() }
+    m.files.toggle(try node(m, t, "Downloads/big.iso"))
+    await m.clean(m.chosen(in: .files(nil)))
+    first.release()
+    while !m.files.isFinished(m.files.path(of: .downloads)) || m.files.root(.downloads)?.bytes != 1_000 { await Task.yield() }
+    #expect(m.files.root(.downloads)?.children.isEmpty == true)
+    last.release()
+    await m.files.task?.value
+    #expect(m.files.tree?.bytes == 1_000)
+}
+
+/// Seçili klasörün yerine aynı adla başka bir klasör gelirse seçim ona geçmez.
+@MainActor @Test func selectionDoesNotCarryOverToAReplacement() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try film(t)
+    let m = model(t)
+    await m.files.scan()
+    m.files.toggle(try node(m, t, "Documents/film"))
+    await m.files.scan()
+    #expect(m.files.selection.paths.count == 1)       // aynı klasör: seçim kalır
+    try FileManager.default.moveItem(at: t.url.appendingPathComponent("Documents/film"), to: t.url.appendingPathComponent("eski"))
+    try film(t)
+    await m.files.scan()
+    #expect(m.files.selection.paths.isEmpty)
+}
+
+/// Onaylanan liste, ekran açıkken değişen seçimden etkilenmez.
+@MainActor @Test func onlyTheConfirmedListIsTrashed() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try film(t)
+    let trash = StubTrasher(), m = model(t, trasher: trash)
+    await m.files.scan()
+    m.files.toggle(try node(m, t, "Documents/film/a.mov"))
+    let confirmed = m.chosen(in: .files(nil))
+    m.files.toggle(try node(m, t, "Documents/film/b.mov"))
+    await m.clean(confirmed)
+    #expect(await trash.trashed.map(\.lastPathComponent) == ["a.mov"])
+    #expect(m.selection(in: .files(nil)).count == 1)
+}
+
+/// iCloud onayı bütün sayfalarda geçerlidir.
+@MainActor @Test func smartFindingsAlsoNeedSyncConsent() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("Library/Logs/a.log", bytes: 10_000)
+    let trash = StubTrasher(), m = model(t, trasher: trash, synced: { _ in true })
+    await m.scan()
+    let run = m.dryRun(m.chosen())
+    #expect(run.needsSyncConsent && run.movable(includingSynced: false).isEmpty && run.movable(includingSynced: true).count == 1)
+    await m.clean(m.chosen())
+    #expect(await trash.trashed.isEmpty)
 }
 
 /// AI büyük öğeler hakkında yorum yapabilir ama seçim yapamaz.

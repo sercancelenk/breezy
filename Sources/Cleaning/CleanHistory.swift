@@ -20,6 +20,9 @@ public struct Receipt: Codable, Sendable, Identifiable, Equatable {
             guard let trashed, let identity else { return false }
             return FileIdentity(of: URL(fileURLWithPath: trashed)) == identity
         }
+
+        /// Finder'dan eski yerine geri konmuş mu?
+        public var isBack: Bool { identity != nil && FileIdentity(of: URL(fileURLWithPath: original)) == identity }
     }
 
     public let id: UUID

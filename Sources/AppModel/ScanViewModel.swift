@@ -52,6 +52,7 @@ public final class ScanViewModel {
     @ObservationIgnored private let trasher: any Trasher
     @ObservationIgnored private let http: any HTTPClient
     @ObservationIgnored private let readDisk: @Sendable () throws -> DiskUsage
+    @ObservationIgnored private let isSynced: @Sendable (URL) -> Bool
     @ObservationIgnored private let openApps: @Sendable () -> [OpenApp]
     @ObservationIgnored private let historyStore: CleanHistory
     @ObservationIgnored private var largeCache: (key: LargeKey, nodes: [FolderNode])?
@@ -71,9 +72,8 @@ public final class ScanViewModel {
         let loaded = store.loadReportingDamage(home: home)
         let box = SettingsBox(loaded.settings)
         settingsBox = box
-        files = HomeFiles(home: home, scanner: scanner, isSynced: isSynced) {
-            SafetyGate(home: home, excludedPaths: Set(box.value.excludedPaths))
-        }
+        self.isSynced = isSynced
+        files = HomeFiles(home: home, scanner: scanner) { Set(box.value.excludedPaths) }
         damage = loaded.damage
         if damage?.backup != nil { try? store.save(loaded.settings) }
     }
@@ -149,7 +149,7 @@ public final class ScanViewModel {
         let url = home.appendingPathComponent(".Trash", isDirectory: true)
         trash = await Task.detached(priority: .utility) { DirectorySizer.measure(url) }.value
         // Boş alan ancak Çöp Kutusu gerçekten boşalınca karşılaştırılır.
-        if let waiting = awaitingEmpty, let free = disk?.free, !waiting.items.contains(where: \.isInTrash) {
+        if let waiting = awaitingEmpty, let free = disk?.free, !waiting.items.contains(where: { $0.isInTrash || $0.isBack }) {
             gain = SpaceGain(before: waiting.free, after: free)
         }
     }
@@ -264,14 +264,14 @@ public final class ScanViewModel {
     public func cancelScan() { scanTask?.cancel() }
 
     public func scan() async {
-        let before = phase == .scanning ? Phase.idle : phase
+        guard phase != .cleaning else { return }
         phase = .scanning
         report = nil
         aiStatus = nil
         let ctx = scanContext(roots: scanRoots())
         let mark = trashLog.count
         let raw = await engine.scan(ctx, gate: gate)
-        if Task.isCancelled { phase = findings.isEmpty ? .idle : before; return }
+        if Task.isCancelled { phase = findings.isEmpty ? .idle : .ready; return }
         let result = withoutTrashed(raw, since: mark)
         findings = result
         selected = recommended(result)
@@ -393,21 +393,35 @@ public final class ScanViewModel {
         return prompt.indexedIDs.compactMap { id in known[id] ?? files.tree?.node(at: id).map(files.finding) }
     }
 
-    public func dryRun(scope: Scope = .smart) -> DryRun {
-        Cleaner(gate: gate, trasher: trasher, openApps: openApps).preview(chosen(scope))
+    /// Onay ekranına verilecek liste. Ekran açıkken tarama bitse de kullanıcı yalnızca bu listeyi onaylar.
+    public func chosen(in scope: Scope = .smart) -> [Finding] {
+        selectedFindings(in: scope).map { f in
+            var f = f
+            if case .files = scope { f = files.withWarnings(f) }
+            if f.isSynced || isSynced(f.url) {
+                f.isSynced = true
+                f.warnings.append("iCloud ile eşitleniyor: diğer aygıtlarından da silinir.")
+            }
+            return f
+        }
     }
 
-    private func chosen(_ scope: Scope) -> [Finding] {
-        let items = selectedFindings(in: scope)
-        if case .files = scope { return items.map { files.withWarnings($0) } }
-        return items
+    public func dryRun(_ items: [Finding]) -> DryRun {
+        Cleaner(gate: gate, trasher: trasher, openApps: openApps).preview(items)
     }
+
+    public var canClean: Bool { phase != .cleaning && phase != .scanning }
 
     /// `includingSynced` verilmezse iCloud ile eşitlenen öğeler atlanır: onlar diğer aygıtlardan da silinir.
-    public func clean(scope: Scope = .smart, includingSynced: Bool = false) async {
-        guard phase != .cleaning else { return }
+    public func clean(_ items: [Finding], includingSynced: Bool = false) async {
+        guard canClean else { return }
         phase = .cleaning
-        let r = await Cleaner(gate: gate, trasher: trasher, openApps: openApps).clean(chosen(scope), includingSynced: includingSynced)
+        let r = await Cleaner(gate: gate, trasher: trasher, openApps: openApps).clean(items, includingSynced: includingSynced)
+        // Geri alma kaydı her şeyden önce yazılır.
+        if !r.trashed.isEmpty {
+            history = Array(([r.receipt] + history).prefix(CleanHistory.limit))
+            try? historyStore.save(history)
+        }
         report = r
         // Bu arada kaybolmuş öğeler de listelerden düşer.
         let gone = r.trashed + r.failures.filter(\.isGone).map(\.finding)
@@ -418,16 +432,20 @@ public final class ScanViewModel {
         phase = .done
         await refreshDisk()
         guard !r.trashed.isEmpty else { return }
-        history = Array(([r.receipt] + history).prefix(CleanHistory.limit))
-        try? historyStore.save(history)
         gain = nil
         let known = r.receipt.items.filter(\.isInTrash)
         awaitingEmpty = known.isEmpty ? nil : disk.map { (known, $0.free) }
     }
 
-    /// Seçilenler Çöp Kutusu'ndan da silinince hemen açılacak alan; en az bu kadardır.
-    public nonisolated static func reclaimable(_ items: [Finding]) async -> Int64 {
-        await Task.detached(priority: .userInitiated) { items.reduce(0) { $0 + Reclaim.atLeast($1.url) } }.value
+    /// Seçilenler Çöp Kutusu'ndan da silinince hemen açılacak alan; en az bu kadardır. İptal edilirse nil.
+    public nonisolated static func reclaimable(_ items: [Finding]) async -> Int64? {
+        let flag = CancelFlag()
+        return await withTaskCancellationHandler {
+            await Task.detached(priority: .utility) {
+                let bytes = items.reduce(Int64(0)) { $0 + (flag.isSet ? 0 : Reclaim.atLeast($1.url, cancel: flag)) }
+                return flag.isSet ? nil : bytes
+            }.value
+        } onCancel: { flag.set() }
     }
 
     /// Öğeyi eski yerine koyar; olmazsa nedenini döndürür. Geri konanlar bir sonraki taramada listeye döner.

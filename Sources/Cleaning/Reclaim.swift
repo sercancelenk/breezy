@@ -1,9 +1,10 @@
 import Foundation
+import DiskScanner
 
 /// Çöp Kutusu boşaltılınca hemen açılacak alan. Kopyalanmış (clone) ve anlık görüntüde tutulan bloklar
 /// başka yerde de kullanıldığı için sayılmaz; sonuç bir alt sınırdır.
 public enum Reclaim {
-    public static func atLeast(_ url: URL) -> Int64 {
+    public static func atLeast(_ url: URL, cancel: CancelFlag? = nil) -> Int64 {
         var argv: [UnsafeMutablePointer<CChar>?] = [strdup(url.path), nil]
         defer { free(argv[0]) }
         guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return 0 }
@@ -12,7 +13,7 @@ public enum Reclaim {
         var links: [UInt64: UInt16] = [:]
         while let ent = fts_read(fts) {
             n += 1
-            if n % 512 == 0, Task.isCancelled { break }
+            if n % 512 == 0, cancel?.isSet == true { break }
             guard Int32(ent.pointee.fts_info) == FTS_F, let st = ent.pointee.fts_statp?.pointee else { continue }
             // Hard link'in alanı ancak bütün adları silinince açılır.
             if st.st_nlink > 1 {

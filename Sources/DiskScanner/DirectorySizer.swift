@@ -8,6 +8,8 @@ public struct SizeResult: Sendable, Equatable {
     /// Yalnızca iCloud'da duran, bu Mac'te yer kaplamayan öğeler.
     public var cloudOnly = 0
     public var newest: Date?
+    /// İçine bağlanmış başka diskler; sayılmazlar.
+    public var mounts = 0
     /// Tarama yarıda kesilmediyse doğru.
     public var isComplete = true
 
@@ -41,6 +43,8 @@ public enum DirectorySizer {
             n += 1
             if n % 512 == 0, Task.isCancelled || cancel?.isSet == true { out.isComplete = false; break }
             switch Int32(ent.pointee.fts_info) {
+            case FTS_D:
+                if let s = ent.pointee.fts_statp, s.pointee.st_dev != st.st_dev { out.mounts += 1 }
             case FTS_F:
                 if let s = ent.pointee.fts_statp {
                     out.add(s.pointee, links: &links, isView: strcmp(FinderView.name, UnsafeRawPointer(ent).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)) == 0)

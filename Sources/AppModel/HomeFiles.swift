@@ -51,12 +51,16 @@ public final class HomeFiles {
 
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let scanner: any TreeScanning
-    @ObservationIgnored private let gate: @MainActor () -> SafetyGate
-    @ObservationIgnored private let isSynced: @Sendable (URL) -> Bool
-    @ObservationIgnored private var denials: (excluded: Set<String>, byPath: [String: SafetyGate.Denial?]) = ([], [:])
+    @ObservationIgnored private let excluded: @MainActor () -> Set<String>
+    /// Liste çizerken kullanılan kopya; silme anında geçit her zaman yeniden kurulur.
+    @ObservationIgnored private var gate: SafetyGate
+    @ObservationIgnored private var denials: [String: SafetyGate.Denial?] = [:]
+    @ObservationIgnored private lazy var device = FileIdentity(of: home)?.device
+    private var scanMark = 0
 
-    init(home: URL, scanner: any TreeScanning, isSynced: @escaping @Sendable (URL) -> Bool, gate: @escaping @MainActor () -> SafetyGate) {
-        self.home = home; self.scanner = scanner; self.isSynced = isSynced; self.gate = gate
+    init(home: URL, scanner: any TreeScanning, excluded: @escaping @MainActor () -> Set<String>) {
+        self.home = home; self.scanner = scanner; self.excluded = excluded
+        gate = SafetyGate(home: home)
     }
 
     // MARK: Tarama
@@ -72,7 +76,8 @@ public final class HomeFiles {
     public func scan() async {
         isScanning = true
         defer { isScanning = false }
-        let mark = trashLog.count, isFirst = record == nil
+        let isFirst = record == nil, old = tree
+        scanMark = trashLog.count
         if isFirst { tree = FolderNode(path: home.path, kind: .folder, bytes: 0, files: 0); unfinished = [home.path] }
         let flag = CancelFlag()
         let (stream, updates) = AsyncStream.makeStream(of: (FolderNode, String).self)
@@ -86,10 +91,13 @@ public final class HomeFiles {
             if isFirst { tree = nil; selection = PathSelection() }
             return
         }
-        for path in trashLog[mark...] { done = done.removing(path) ?? done }
+        let partial = tree
+        for path in trashLog[scanMark...] { done = done.removing(path) ?? done }
         tree = done
-        denials.byPath = [:]
-        selection.keep { done.node(at: $0) != nil }
+        denials = [:]
+        // Aynı yola başka bir öğe geldiyse eski onay ona geçmez.
+        let before = isFirst ? partial : old
+        selection.keep { path in done.node(at: path).map { $0.inode == before?.node(at: path)?.inode } ?? false }
         record = ScanRecord(date: Date(), isPartial: done.unreadable > 0)
     }
 
@@ -107,6 +115,11 @@ public final class HomeFiles {
 
     private func receive(_ node: FolderNode, in parent: String) {
         guard var root = tree else { return }
+        var node = node
+        for path in trashLog[scanMark...] {
+            guard let rest = node.removing(path) else { return }
+            node = rest
+        }
         if parent == root.path {
             root.children.removeAll { $0.path == node.path }
             root.children.append(node)
@@ -201,15 +214,16 @@ public final class HomeFiles {
     public func blockReason(_ node: FolderNode) -> String? {
         if !isFinished(node.path) { return "Hâlâ ölçülüyor." }
         if let denial = denial(node) { return denial.message }
+        if node.mounts > 0 { return "İçinde bağlı başka bir disk var; önce onu çıkar." }
         return node.unreadable > 0 ? "İçinde okuyamadığımız yerler var; ne silineceğini görmeden seçilemez." : nil
     }
 
     private func denial(_ node: FolderNode) -> SafetyGate.Denial? {
-        let gate = gate()
-        if denials.excluded != gate.excludedPaths { denials = (gate.excludedPaths, [:]) }
-        if let known = denials.byPath[node.path] { return known }
+        let excluded = excluded()
+        if gate.excludedPaths != excluded { gate = SafetyGate(home: home, excludedPaths: excluded); denials = [:] }
+        if let known = denials[node.path] { return known }
         let d = gate.denial(for: node.url)
-        denials.byPath[node.path] = .some(d)
+        denials[node.path] = .some(d)
         return d
     }
 
@@ -254,20 +268,17 @@ public final class HomeFiles {
     }
 
     private func identity(_ node: FolderNode) -> FileIdentity? {
-        guard node.inode != 0, let device = FileIdentity(of: home)?.device else { return nil }
+        guard node.inode != 0, let device else { return nil }
         return FileIdentity(device: device, inode: node.inode)
     }
 
-    /// Onaydan önce söylenmesi gerekenler. iCloud sorgusu yavaş olabildiği için yalnızca seçilenlerde yapılır.
+    /// Onaydan önce söylenmesi gerekenler.
     func withWarnings(_ f: Finding, now: Date = Date()) -> Finding {
         guard let node = tree?.node(at: f.url.path) else { return f }
         var out = f
         if node.repositories > 0 { out.warnings.append(node.repositories == 1 ? "İçinde bir git deposu var." : "İçinde \(node.repositories) git deposu var.") }
         if let n = node.newest, now.timeIntervalSince(n) < 7 * 86_400 { out.warnings.append("Son 7 günde değişmiş.") }
-        if node.cloudFiles > 0 || isSynced(f.url) {
-            out.isSynced = true
-            out.warnings.append("iCloud ile eşitleniyor: diğer aygıtlarından da silinir.")
-        }
+        out.isSynced = node.cloudFiles > 0
         return out
     }
 
