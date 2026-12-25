@@ -39,3 +39,18 @@ import TestSupport
     let dotdot = URL(fileURLWithPath: t.url.path + "/Library/Caches/../../../../../../../../etc")
     #expect(!gate.isAllowed(dotdot))
 }
+
+/// Bulut klasörleri, depo geçmişi ve paketlerin içi tek başına silinemez.
+@Test func rejectsCloudFoldersGitInternalsAndPackageInsides() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let gate = SafetyGate(home: t.url)
+    for p in ["Library/CloudStorage/GoogleDrive-x/film.mov", "dev/repo/.git", "dev/repo/.git/objects/pack/p.pack",
+              "Movies/Tatil.fcpbundle/Media/a.mov", "Pictures/Photos Library.photoslibrary/originals/a.heic",
+              "Library/Application Support/MobileSync/Backup/abc/Manifest.db", "Library/Containers",
+              "Library/Mail/V10/x.mbox"] {
+        #expect(!gate.isAllowed(t.url.appendingPathComponent(p)), "\(p)")
+    }
+    for p in ["dev/repo", "Movies/Tatil.fcpbundle", "Library/Application Support/MobileSync/Backup/abc"] {
+        #expect(gate.isAllowed(t.url.appendingPathComponent(p)), "\(p)")
+    }
+}

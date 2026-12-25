@@ -87,3 +87,14 @@ private func f(_ t: TempDir, _ rel: String, _ size: Int64, _ c: FindingCategory)
     let out = scan(t).map { $0.url.path.replacingOccurrences(of: t.url.path + "/", with: "") }
     #expect(Set(out) == ["Pictures/Photos Library.photoslibrary", "Test.app"])
 }
+
+/// Bir bütünün parçası (depo geçmişi, video kitaplığı, cihaz yedeği) tek başına önerilmez.
+@Test func partsOfAWholeAreNeverOffered() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file("dev/repo/.git/objects/pack/p.pack", bytes: 150_000)
+    try t.file("Movies/Tatil.fcpbundle/Media/a.mov", bytes: 150_000)
+    try t.file("Library/Application Support/MobileSync/Backup/abc/data.bin", bytes: 150_000)
+    try t.file("Library/CloudStorage/OneDrive/a.mov", bytes: 150_000)
+    let out = Set(scan(t).map { $0.url.path.replacingOccurrences(of: t.url.path + "/", with: "") })
+    #expect(out == ["Movies/Tatil.fcpbundle", "Library/Application Support/MobileSync/Backup/abc"])
+}

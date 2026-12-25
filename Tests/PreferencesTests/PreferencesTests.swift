@@ -61,3 +61,26 @@ import TestSupport
     try store.save(data)
     #expect(store.load(home: t.url).appearance == .dark)
 }
+
+/// `Projects` ve `projects` aynı klasörü gösterir; kök bir kez ve diskteki adıyla eklenir.
+@Test func defaultRootsListEachFolderOnceWithItsRealName() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.dir("projects")
+    let roots = SettingsData.defaults(home: t.url).scanRoots.map { URL(fileURLWithPath: $0).lastPathComponent }
+    #expect(roots == ["projects"])
+}
+
+/// Tek bir bozuk alan hariç listesini götürmez; bozuk dosyanın yedeği kalır.
+@Test func damagedSettingsKeepExclusionsAndAreBackedUp() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let file = t.url.appendingPathComponent("s.json")
+    let raw = #"{"profiles":[{"kind":"yeni"}],"scanRoots":["/x"],"excludedPaths":["/keep"],"appearance":"mor"}"#
+    try Data(raw.utf8).write(to: file)
+    let store = SettingsStore(fileURL: file)
+    let loaded = store.load(home: t.url)
+    #expect(loaded.excludedPaths == ["/keep"] && loaded.scanRoots == ["/x"])
+    try store.save(loaded)
+    let backups = try FileManager.default.contentsOfDirectory(atPath: t.url.path).filter { $0.contains("bozuk") }
+    #expect(backups.count == 1)
+    #expect(try backups.first.map { try String(contentsOf: t.url.appendingPathComponent($0), encoding: .utf8) } == raw)
+}

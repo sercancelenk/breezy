@@ -113,3 +113,13 @@ private struct TaggedRule: Rule {
     #expect(out.map { $0.url.lastPathComponent } == ["b"])
     #expect(RuleEngine.standard().covers(.homebrew) && RuleEngine.standard().covers(.devArtifact))
 }
+
+/// Ad benzerliği yetmez: iTerm2 Google değildir, Pipedrive pip değildir.
+@Test func similarNamesAreNotMistakenForKnownApps() {
+    for name in ["com.googlecode.iterm2", "com.pipedrive.mac", "pipenv", "org.example.slackish"] {
+        #expect(KnownApps.impact(forCacheNamed: name) == nil, "\(name)")
+    }
+    for name in ["Google", "pip", "com.tinyspeck.slackmacgap", "cocoapods"] {
+        #expect(KnownApps.impact(forCacheNamed: name) != nil, "\(name)")
+    }
+}

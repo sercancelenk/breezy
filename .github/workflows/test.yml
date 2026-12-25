@@ -1,0 +1,19 @@
+# Yalnızca derleme ve test. Yayın yapmaz, gizli anahtar kullanmaz.
+name: test
+on:
+  push:
+    branches: [feat/first-stable]
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: swift build -q --build-tests
+      - run: swift test -q --skip-build
