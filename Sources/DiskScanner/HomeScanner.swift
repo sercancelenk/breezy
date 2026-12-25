@@ -105,30 +105,30 @@ private final class Run: @unchecked Sendable {
         var folders: [String] = [], names = Set<String>()
         var own = FolderNode(path: job.path, kind: .folder, bytes: 0, files: 0)
         var links: [UInt64: Int64] = [:]
-        errno = 0
+        var newest = Int.min
         while let entry = readdir(dir) {
-            let name = withUnsafePointer(to: entry.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
-            }
-            if name == "." || name == ".." { continue }
+            // Ad yalnızca gerektiğinde metne çevrilir; dosyaların çoğu için yalnızca ölçü gerekir.
             var st = stat()
-            guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+            let raw = UnsafeRawPointer(entry).advanced(by: MemoryLayout<dirent>.offset(of: \dirent.d_name)!)
+                .assumingMemoryBound(to: CChar.self)
+            if raw[0] == 46, raw[1] == 0 || (raw[1] == 46 && raw[2] == 0) { continue }
+            guard fstatat(fd, raw, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
                 if errno != ENOENT { own.unreadable += 1 }
                 continue
             }
             switch st.st_mode & S_IFMT {
             case S_IFREG:
-                if name == "HEAD" { names.insert(name) }
+                if raw[0] == 72, strcmp(raw, "HEAD") == 0 { names.insert("HEAD") }
                 let bytes = Int64(st.st_blocks) * 512
                 if st.st_nlink > 1, links.updateValue(bytes, forKey: UInt64(st.st_ino)) != nil { continue }
-                let modified = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
                 own.bytes += bytes
                 own.files += 1
-                if own.newest.map({ modified > $0 }) ?? true { own.newest = modified }
+                newest = max(newest, st.st_mtimespec.tv_sec)
                 let inCloud = st.st_flags & UInt32(SF_DATALESS) != 0
                 if inCloud { own.cloudFiles += 1; own.cloudBytes += Int64(st.st_size) }
                 if bytes >= floor, job.keepsChildren {
-                    let file = FolderNode(path: job.path + "/" + name, kind: .file, bytes: bytes, newest: modified)
+                    let file = FolderNode(path: job.path + "/" + String(cString: raw), kind: .file, bytes: bytes,
+                                          newest: Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec)))
                     own.children.append(file)
                     if job.depth <= 1 { onNode(file, job.path) }
                 } else {
@@ -137,12 +137,14 @@ private final class Run: @unchecked Sendable {
             case S_IFDIR:
                 // Başka bir disk ya da bağlı birim (ör. ~/OrbStack) sayılmaz.
                 guard st.st_dev == device else { continue }
+                let name = String(cString: raw)
                 if job.depth == 0, name == ".Trash" { continue }
                 if name == "objects" || name == "refs" { names.insert(name) }
                 folders.append(name)
             default: break
             }
         }
+        if newest > Int.min { own.newest = Date(timeIntervalSince1970: TimeInterval(newest)) }
         if names.count == 3 { job.isWhole = true }          // çıplak git deposu
         if folders.contains(".git") { own.repositories = 1 }
         var kids = folders.map { name in
