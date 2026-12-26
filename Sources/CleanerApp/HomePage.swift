@@ -103,7 +103,7 @@ struct HomePage<Banners: View>: View {
 
     // MARK: Tarama kısayolları
 
-    private static let developer: [FindingCategory] = [.xcode, .devArtifact, .devCache, .homebrew]
+    private static var developer: [FindingCategory] { [.xcode, .devArtifact, .devCache, .homebrew] }
 
     private var shortcuts: some View {
         let all = model.summary(.overview)
