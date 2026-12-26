@@ -80,10 +80,9 @@ struct RootView: View {
         }
     }
 
-    /// Ana sayfadaki tek düğme: seçimi güvenli olanlarla değiştirir ve onay ekranını açar. Onaylanmadan hiçbir şey taşınmaz.
+    /// Ana sayfadaki tek düğme: önerilenlerle onay ekranını açar. Onaylanmadan hiçbir şey taşınmaz, seçim değişmez.
     private func cleanSafely() {
-        model.selectRecommended()
-        let items = model.chosen()
+        let items = model.safeChoice()
         if !items.isEmpty { confirming = Confirmation(items: items) }
     }
 

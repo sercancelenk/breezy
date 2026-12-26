@@ -119,3 +119,48 @@ private func cleanUp(_ t: TempDir) {
     let parts = Dictionary(uniqueKeysWithValues: m.diskParts.map { ($0.kind, $0.bytes) })
     #expect(parts[.safe] == m.recommendedBytes && parts[.decide] == m.undecided[0].bytes && parts.values.reduce(0, +) == 10_000_000)
 }
+
+/// Kayıtlı satırlarla yeni taranan satır yan yanayken öneri ve temizlik yalnızca yeni taranandan gelir.
+@MainActor @Test func mixedSavedAndFreshRowsCleanOnlyTheFreshOnes() async throws {
+    let t = try sample(); defer { cleanUp(t) }
+    let m = try model(t)
+    await m.scan()
+    #expect(Set(m.recommendedFindings.map(\.category)) == [.logs, .cache])
+    let later = try model(t)
+    #expect(later.safeChoice().isEmpty)
+    await later.refreshDisk(); await later.scan([.logs])
+    #expect(later.summary(.overview).isSaved && !later.recommendedFindings.isEmpty)
+    #expect(later.recommendedFindings.allSatisfy { $0.category == .logs } && later.safeChoice().allSatisfy { $0.category == .logs })
+    #expect(later.selected == Set(later.recommendedFindings.map(\.id)) && !later.diskParts.contains { $0.kind == .safe })
+    await later.clean(later.safeChoice())
+    let moved = try #require(later.report).trashed
+    #expect(!moved.isEmpty && moved.allSatisfy { !$0.url.path.contains("/Library/Caches/") })
+    #expect(later.summary(.category(.cache)).bytes == m.summary(.category(.cache)).bytes)
+}
+
+/// Ana sayfadaki düğme yalnızca önerilenleri onaya götürür; vazgeçilince kullanıcının seçimi durduğu gibi kalır.
+@MainActor @Test func safeChoiceLeavesTheUsersSelectionAlone() async throws {
+    let t = try sample(); defer { cleanUp(t) }
+    try t.file("Library/Caches/com.bilinmeyen.uygulama/a", bytes: 60_000)
+    let m = try model(t)
+    await m.scan()
+    let kept = try #require(m.recommendedFindings.first), extra = try #require(m.cleanableFindings.first { $0.verdict != .recommended })
+    m.toggle(kept); m.toggle(extra)
+    let mine = m.selected
+    #expect(Set(m.safeChoice().map(\.id)) == Set(m.recommendedFindings.map(\.id)) && !m.safeChoice().contains { $0.id == extra.id })
+    #expect(m.selected == mine && mine.contains(extra.id) && !mine.contains(kept.id))
+}
+
+/// Bir kategori yeniden taranırken temizlik başlamaz.
+@MainActor @Test func nothingIsCleanedWhileACategoryIsBeingScanned() async throws {
+    let t = try sample(); defer { cleanUp(t) }
+    let m = try model(t)
+    await m.scan()
+    let items = m.safeChoice()
+    m.startScan(of: [.cache])
+    #expect(!m.canClean && m.safeChoice().isEmpty)
+    await m.clean(items)
+    #expect(m.report == nil)
+    while !m.scanningCategories.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(m.canClean && !m.safeChoice().isEmpty)
+}

@@ -492,9 +492,17 @@ public final class ScanViewModel {
 
     /// Onay ekranına verilecek liste. Ekran açıkken tarama bitse de kullanıcı yalnızca bu listeyi onaylar.
     public func chosen(in scope: Scope = .smart) -> [Finding] {
-        selectedFindings(in: scope).map { f in
+        var items = selectedFindings(in: scope)
+        if case .files = scope { items = items.map(files.withWarnings) }
+        return withSyncWarnings(items)
+    }
+
+    /// Ana sayfadaki "Güvenle temizle" için onay listesi: yalnızca önerilenler. Kullanıcının seçimine dokunmaz.
+    public func safeChoice() -> [Finding] { canClean ? withSyncWarnings(recommendedFindings) : [] }
+
+    private func withSyncWarnings(_ items: [Finding]) -> [Finding] {
+        items.map { f in
             var f = f
-            if case .files = scope { f = files.withWarnings(f) }
             if f.isSynced || isSynced(f.url) {
                 f.isSynced = true
                 f.warnings.append("iCloud ile eşitleniyor: diğer aygıtlarından da silinir.")
@@ -507,7 +515,8 @@ public final class ScanViewModel {
         Cleaner(gate: gate, trasher: trasher, openApps: openApps).preview(items)
     }
 
-    public var canClean: Bool { phase != .cleaning && phase != .scanning }
+    /// Tarama sürerken temizlik başlamaz: liste o sırada değişiyor olabilir.
+    public var canClean: Bool { phase != .cleaning && phase != .scanning && scanningCategories.isEmpty }
 
     /// `includingSynced` verilmezse iCloud ile eşitlenen öğeler atlanır: onlar diğer aygıtlardan da silinir.
     public func clean(_ items: [Finding], includingSynced: Bool = false) async {

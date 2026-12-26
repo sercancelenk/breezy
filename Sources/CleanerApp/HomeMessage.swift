@@ -39,7 +39,7 @@ struct HomeMessage: Equatable {
             self.init(full + "Yeri neyin kapladığını görmek için bir tarama yeter.", Promise.line + " Tarama hiçbir şeyi silmez.", primary: .scan)
         } else if all.isSaved {
             self.init(full + "Son taramada \(total) temizlenebilir görünüyordu.",
-                      "\(all.age.map { "Bu sonuç eski: \($0). " } ?? "")Temizlemek için yeniden tara; her öğe o anki haliyle değerlendirilir.", primary: .scan)
+                      "\(all.age.map { "Sonuç önceki açılıştan: \($0). " } ?? "")Temizlemek için yeniden tara; her öğe o anki haliyle değerlendirilir.", primary: .scan)
         } else if all.count == 0 {
             self.init(full + (all.isPartial ? "Okuyabildiğimiz yerlerde temizlenecek bir şey yok." : "Temizlenecek bir şey yok."),
                       all.age.map { Format.sentence($0) + ". Şimdi yapman gereken bir şey yok." } ?? "", secondary: .scan)

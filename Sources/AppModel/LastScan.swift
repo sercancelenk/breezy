@@ -130,18 +130,20 @@ public struct LastScan: Equatable, Sendable {
               Self.sum(items.map(\.bytes)) != nil else { return false }
         guard let home else { return true }
         if let large = home.large, large.threshold <= 0 || large.count < 0 || large.bytes < 0 || large.bytes > home.bytes { return false }
-        guard isPast(home.date), home.bytes >= 0, Set(home.folders.map(\.path)).count == home.folders.count,
+        guard isPast(home.date), (0...Self.largest).contains(home.bytes), Set(home.folders.map(\.path)).count == home.folders.count,
               home.folders.allSatisfy({ isInHome($0.path) }), let total = Self.sum(home.folders.map(\.bytes)) else { return false }
         return total <= home.bytes
     }
 
-    /// Eksi bir sayı varsa ya da toplam taşarsa nil.
+    /// Hiçbir Mac'te bu kadar yer yok; sınır, sonradan yapılan toplamların taşmasını da önler.
+    private static let largest: Int64 = 1 << 50
+
+    /// Eksi ya da olamayacak kadar büyük bir sayı varsa nil.
     private static func sum(_ values: [Int64]) -> Int64? {
         var total: Int64 = 0
         for v in values {
-            let (next, overflow) = total.addingReportingOverflow(v)
-            guard v >= 0, !overflow else { return nil }
-            total = next
+            guard (0...largest).contains(v), total <= largest - v else { return nil }
+            total += v
         }
         return total
     }
@@ -180,7 +182,9 @@ struct LastScanStore: Sendable {
     let home: URL
 
     func load(now: Date = Date()) -> LastScan? {
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.size] as? Int, size <= Self.sizeLimit,
+        // Bağlantı ya da özel dosya bizim yazdığımız olamaz; izlenmez ve açılmaz.
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path), attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = attributes[.size] as? Int, size <= Self.sizeLimit,
               let data = Self.read(fileURL),
               (try? JSONDecoder().decode(Version.self, from: data))?.version == Self.version,
               let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
@@ -193,6 +197,7 @@ struct LastScanStore: Sendable {
     /// Önce yalnızca kullanıcının okuyabildiği geçici bir dosyaya yazar, sonra tek adımda yerine koyar.
     func save(_ scan: LastScan) throws {
         let data = try JSONEncoder().encode(File(version: Self.version, categories: scan.categories, items: scan.items, home: scan.home))
+        guard data.count <= Self.sizeLimit else { throw CocoaError(.fileWriteUnknown) }
         let folder = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let draft = folder.appendingPathComponent(".\(fileURL.lastPathComponent).\(UUID().uuidString)")

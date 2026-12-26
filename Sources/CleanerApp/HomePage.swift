@@ -120,13 +120,15 @@ struct HomePage<Banners: View>: View {
                 }
                 tile("Geliştirici", FindingCategory.xcode.symbol, model.summary(of: Self.developer),
                      help: "Xcode, derleme çıktıları, paket önbellekleri ve Homebrew'u birlikte tarar") { model.startScan(of: Set(Self.developer)) }
-                tile("Büyük dosyalar", FindingCategory.large.symbol, model.summary(.large), help: "Ev klasörünün tamamını ölçer") { model.files.start() }
-                tile("İndirilenler", "arrow.down.circle.fill", model.summary(.folder(.downloads)), help: "Ev klasörünün tamamını ölçer") { model.files.start() }
+                tile("Büyük dosyalar", FindingCategory.large.symbol, model.summary(.large), help: "Ev klasörünün tamamını ölçer", waits: model.files.isScanning) { model.files.start() }
+                tile("İndirilenler", "arrow.down.circle.fill", model.summary(.folder(.downloads)), help: "Ev klasörünün tamamını ölçer", waits: model.files.isScanning) {
+                    model.files.start()
+                }
             }
         }
     }
 
-    private func tile(_ title: String, _ symbol: String, _ summary: MenuSummary, help: String, action: @escaping () -> Void) -> some View {
+    private func tile(_ title: String, _ symbol: String, _ summary: MenuSummary, help: String, waits: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 3) {
                 ZStack(alignment: .leading) {
@@ -144,9 +146,9 @@ struct HomePage<Banners: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(busy || model.files.isScanning)
-        .help(help)
-        .accessibilityLabel("\(title), \(summary.text)").accessibilityHint(help)
+        .disabled(busy || waits)
+        .help([help, summary.note(hasFDA: hasFDA)].compactMap { $0 }.joined(separator: " • "))
+        .accessibilityLabel([title, summary.text, summary.note(hasFDA: hasFDA)].compactMap { $0 }.joined(separator: ", ")).accessibilityHint(help)
     }
 
     // MARK: Kutular
@@ -191,8 +193,9 @@ struct HomePage<Banners: View>: View {
 
     private var folders: some View {
         let top = model.topFolders, largest = Double(max(1, top.folders.first?.bytes ?? 1))
-        let isMeasuring = model.files.isScanning
-        return box("En çok yer kaplayanlar", note: isMeasuring ? "Ev klasörü ölçülüyor…" : top.measuredAt.map { "Ölçüm: \(Format.ago($0))" }) {
+        let isMeasuring = model.files.isScanning, age = top.measuredAt.map { Format.ago($0) }
+        let note = isMeasuring ? age.map { "Yeniden ölçülüyor… Görünen: \($0)" } ?? "Ev klasörü ölçülüyor…" : age.map { "Ölçüm: \($0)" }
+        return box("En çok yer kaplayanlar", note: note) {
             if top.folders.isEmpty, !isMeasuring {
                 hint("İlk taramadan sonra ev klasöründeki en büyükler burada sıralanır.")
             }

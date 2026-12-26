@@ -128,9 +128,12 @@ private struct QuickRule: Rule {
     let later = try demoModel(t)                      // uygulama yeniden açıldı
     await later.refreshDisk()
     #expect(HomeMessage(later).primary == .scan && HomeMessage(later).secondary == nil)
+    #expect(HomeMessage(later).headline.contains("Son taramada") && HomeMessage(later).detail.hasPrefix("Sonuç önceki açılıştan: ") && HomeMessage(later).detail.contains("tarandı"))
     #expect(later.diskParts.contains { $0.kind == .cleanable } && !later.diskParts.contains { $0.kind == .safe })
     _ = try render(screen(later), "15-yeniden-acilis", size: size, dark: false)
     _ = try render(screen(later, .category(.cache)), "16-kayitli-kategori", size: size, dark: false)
+    await later.scan([.cache])                        // yalnızca bir satır taze
+    #expect(HomeMessage(later).primary == .scan && !later.diskParts.contains { $0.kind == .safe })
 }
 
 @MainActor @Test func filePagesRender() async throws {

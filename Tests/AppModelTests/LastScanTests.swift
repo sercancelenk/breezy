@@ -106,6 +106,7 @@ private func store(_ t: TempDir) -> LastScanStore {
     #expect(try isIgnored { $0["version"] = nil })
     #expect(try isIgnored { items(&$0, "bytes", -5) })
     #expect(try isIgnored { items(&$0, "bytes", Int64.max) })
+    #expect(try isIgnored { items(&$0, "bytes", Int64.max / 2) })    // sonraki toplamı taşırırdı
     #expect(try isIgnored { items(&$0, "category", "yeni-kategori") })
     #expect(try isIgnored { items(&$0, "path", "/etc/passwd") })
     #expect(try isIgnored { items(&$0, "path", t.url.path + "/../baska/x") })
@@ -126,4 +127,19 @@ private func store(_ t: TempDir) -> LastScanStore {
     try t.file("ayar")                                // klasör yerine dosya
     #expect(throws: (any Error).self) { try store(t).save(sample(t)) }
     #expect(store(t).load(now: now) == nil)
+}
+
+/// Kayıt yerine konmuş bağlantı izlenmez, kuyruk dosyası uygulamayı bekletmez.
+@Test func onlyARegularFileIsRead() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let s = store(t)
+    try s.save(sample(t))
+    #expect(s.load(now: now) != nil)
+    let other = s.fileURL.deletingLastPathComponent().appendingPathComponent("baska.json")
+    try FileManager.default.moveItem(at: s.fileURL, to: other)
+    try FileManager.default.createSymbolicLink(at: s.fileURL, withDestinationURL: other)
+    #expect(s.load(now: now) == nil)
+    try FileManager.default.removeItem(at: s.fileURL)
+    #expect(mkfifo(s.fileURL.path, 0o600) == 0)
+    #expect(s.load(now: now) == nil)
 }

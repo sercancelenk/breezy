@@ -212,7 +212,7 @@ private func reserve(_ url: URL, _ size: Double) throws {
     for dark in [false, true] {
         let m = await model()
         let root = { (f: SidebarFilter) in RootView(filter: f).environment(m).environment(apps) }
-        try await shoot(root(.home), "overview", size: CGSize(width: 1280, height: 900), dark: dark)
+        try await shoot(root(.home), "overview", size: CGSize(width: 1280, height: 800), dark: dark)
         try await shoot(root(.category(.devArtifact)), "developer", size: size, dark: dark)
         m.files.toggle(try #require(m.files.tree?.node(at: path("Documents/film"))))
         let documents = ZStack(alignment: .topLeading) {
