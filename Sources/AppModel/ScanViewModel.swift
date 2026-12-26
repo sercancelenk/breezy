@@ -493,7 +493,7 @@ public final class ScanViewModel {
     /// Onay ekranına verilecek liste. Ekran açıkken tarama bitse de kullanıcı yalnızca bu listeyi onaylar.
     public func chosen(in scope: Scope = .smart) -> [Finding] {
         var items = selectedFindings(in: scope)
-        if case .files = scope { items = items.map(files.withWarnings) }
+        if case .files = scope { items = items.map { files.withWarnings($0) } }
         return withSyncWarnings(items)
     }
 
