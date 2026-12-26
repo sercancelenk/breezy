@@ -19,11 +19,12 @@ struct InstallersRule: Rule {
             guard Self.extensions.contains(url.pathExtension.lowercased()) else { continue }
             let size = DirectorySizer.measure(url)
             guard size.bytes > 0 else { continue }
-            let mtime = DirectorySizer.modificationDate(of: url)
-            let ageDays = context.now.timeIntervalSince(mtime ?? context.now) / 86_400
+            // Dosyanın kendi tarihi üreticisinden gelir; ne zamandır burada durduğunu klasöre eklenme tarihi söyler.
+            let added = context.dateAdded(url), days = added.map { Age.days(from: $0, to: context.now) }
             out.append(Finding(url: url, size: size.bytes, category: .installers,
-                               confidence: ageDays > 30 ? .medium : .low,
-                               reason: "Kurulum/imaj dosyası; genelde bir kez kullanılır", lastModified: mtime,
+                               confidence: days ?? 0 > 30 ? .medium : .low,
+                               reason: "Kurulum/imaj dosyası; genelde bir kez kullanılır" + (days.map { " · \(Age.ago($0)) eklendi" } ?? ""),
+                               lastModified: added ?? DirectorySizer.modificationDate(of: url),
                                impact: Impact(regeneration: .manual, risk: .low,
                                               note: "Kaynağından yeniden indirilebilir; uygulama zaten kurulduysa gerekmez."),
                                newest: size.newest))

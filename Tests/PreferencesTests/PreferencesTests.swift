@@ -70,6 +70,30 @@ import TestSupport
     #expect(roots == ["projects"])
 }
 
+/// Eski sürümün listesine dokunmamış kullanıcı yeni kökleri alır; kendi listesini kurmuş olan almaz.
+@Test func newDefaultRootsReachOnlyUntouchedLists() throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.dir("Projects"); try t.dir("Documents"); try t.dir("IdeaProjects")
+    let file = t.url.appendingPathComponent("s.json"), store = SettingsStore(fileURL: file)
+    func roots(_ saved: [String]) throws -> [String] {
+        let list = saved.map { "\"" + t.url.appendingPathComponent($0).path + "\"" }.joined(separator: ",")
+        try Data(#"{"profiles":[],"scanRoots":[\#(list)],"excludedPaths":["/keep"]}"#.utf8).write(to: file)
+        let loaded = store.load(home: t.url)
+        #expect(loaded.excludedPaths == ["/keep"])
+        return loaded.scanRoots.map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+    #expect(try Set(roots(["Projects", "Documents"])) == ["Projects", "Documents", "IdeaProjects"])
+    // Sonradan açılan klasör, eklenen kökleri düşürmez.
+    try t.dir("dev")
+    #expect(Set(store.load(home: t.url).scanRoots.map { URL(fileURLWithPath: $0).lastPathComponent }) == ["Projects", "Documents", "IdeaProjects"])
+    #expect(try roots(["Projects"]) == ["Projects"])
+    // Yeni sürümde çıkarılan kök geri gelmez.
+    var mine = store.load(home: t.url)
+    mine.scanRoots = [t.url.appendingPathComponent("Projects").path, t.url.appendingPathComponent("Documents").path]
+    try store.save(mine)
+    #expect(store.load(home: t.url).scanRoots == mine.scanRoots)
+}
+
 /// Tek bir bozuk alan hariç listesini götürmez; bozuk dosyanın yedeği kalır.
 @Test func damagedSettingsKeepExclusionsAndAreBackedUp() throws {
     let t = try TempDir(); defer { t.remove() }

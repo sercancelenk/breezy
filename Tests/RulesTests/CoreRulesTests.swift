@@ -69,7 +69,7 @@ private struct FixedRule: Rule {
     try t.file("Library/Caches/JetBrains/IntelliJIdea/idx.bin", bytes: 10_000)
     try t.file("Library/Caches/com.mystery.app/x.bin", bytes: 10_000)
     let rule = ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: [],
-                            confidence: .high, reason: "r", impact: .genericCache, knownApps: true)
+                            confidence: .high, reason: "r", impact: .genericCache, known: KnownApps.impact(forCacheAt:))
     let out = rule.scan(RuleContext(home: t.url))
     let jb = try #require(out.first { $0.url.lastPathComponent == "JetBrains" })
     let other = try #require(out.first { $0.url.lastPathComponent == "com.mystery.app" })

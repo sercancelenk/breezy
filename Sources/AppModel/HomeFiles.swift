@@ -52,13 +52,17 @@ public final class HomeFiles {
     @ObservationIgnored private let home: URL
     @ObservationIgnored private let scanner: any TreeScanning
     @ObservationIgnored private let excluded: @MainActor () -> Set<String>
+    @ObservationIgnored private let dateAdded: @Sendable (URL) -> Date?
+    @ObservationIgnored private var addedDates: [String: Date?] = [:]
     /// Liste çizerken kullanılan kopya; silme anında geçit her zaman yeniden kurulur.
     @ObservationIgnored private var gate: SafetyGate
     @ObservationIgnored private var denials: [String: SafetyGate.Denial?] = [:]
     @ObservationIgnored private lazy var device = FileIdentity(of: home)?.device
     private var scanMark = 0
 
-    init(home: URL, scanner: any TreeScanning, excluded: @escaping @MainActor () -> Set<String>) {
+    init(home: URL, scanner: any TreeScanning, dateAdded: @escaping @Sendable (URL) -> Date? = DirectorySizer.dateAdded,
+         excluded: @escaping @MainActor () -> Set<String>) {
+        self.dateAdded = dateAdded
         self.home = home; self.scanner = scanner; self.excluded = excluded
         gate = SafetyGate(home: home)
     }
@@ -97,7 +101,7 @@ public final class HomeFiles {
         let partial = tree
         for path in trashLog[scanMark...] { done = done.removing(path) ?? done }
         tree = done
-        denials = [:]
+        denials = [:]; addedDates = [:]
         // Aynı yola başka bir öğe geldiyse eski onay ona geçmez.
         let before = isFirst ? partial : old
         selection.keep { path in done.node(at: path).map { $0.inode == before?.node(at: path)?.inode } ?? false }
@@ -201,14 +205,23 @@ public final class HomeFiles {
         return tree.children.filter { $0.bytes >= threshold }.flatMap { visit($0).found }.sorted { $0.bytes > $1.bytes }
     }
 
-    /// İçindeki hiçbir şey uzun süredir değişmemiş öğeler; en üstteki klasörler.
+    /// İçindeki hiçbir şey uzun süredir değişmemiş öğeler; en üstteki klasörler. İndirilen dosya eski tarihini koruduğu için
+    /// İndirilenler'de öğenin ne zaman geldiğine de bakılır.
     public func untouched(in folder: UserFolder, now: Date = Date()) -> [FolderNode] {
         let limit = now.addingTimeInterval(-Double(folder.oldAfterDays) * 86_400)
         func visit(_ node: FolderNode) -> [FolderNode] {
-            if let newest = node.newest, newest < limit, blockReason(node) == nil { return [node] }
-            return node.children.flatMap(visit)
+            guard let newest = node.newest, newest < limit, blockReason(node) == nil else { return node.children.flatMap(visit) }
+            if folder == .downloads, let added = added(node), added >= limit { return [] }
+            return [node]
         }
         return (root(folder)?.children ?? []).flatMap(visit).sorted { $0.bytes > $1.bytes }
+    }
+
+    private func added(_ node: FolderNode) -> Date? {
+        if let known = addedDates[node.path] { return known }
+        let date = dateAdded(node.url)
+        addedDates[node.path] = .some(date)
+        return date
     }
 
     // MARK: Seçim

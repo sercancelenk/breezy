@@ -67,6 +67,25 @@ import TestSupport
     #expect(denial("Library/Application Support/Signal") == nil)
 }
 
+/// Uygulama verisinden yalnızca adı bilinen önbellekler çıkarılabilir; yanlarındaki hiçbir şey.
+@Test func onlyNamedCachesInsideAppDataCanBeDeleted() throws {
+    let t = try TempDir(); defer { t.remove() }
+    let gate = SafetyGate(home: t.url)
+    func denial(_ p: String) -> SafetyGate.Denial? { gate.denial(for: t.url.appendingPathComponent(p)) }
+    for p in ["Library/Application Support/Slack/Cache", "Library/Application Support/Code/CachedData", "Library/Application Support/Cursor/Code Cache",
+              "Library/Containers/com.ornek.app/Data/Library/Caches/com.ornek.app"] {
+        #expect(denial(p) == nil, "\(p)")
+    }
+    for p in ["Library/Application Support/Slack/Local Storage", "Library/Application Support/Slack/Service Worker", "Library/Application Support/Slack/CachedData",
+              "Library/Application Support/Code/User", "Library/Application Support/Code/Backups", "Library/Application Support/Code/Cache/Cache_Data",
+              "Library/Application Support/Signal/Cache", "Library/Containers/com.ornek.app/Data", "Library/Containers/com.ornek.app/Data/Library/Caches",
+              "Library/Containers/com.ornek.app/Data/Library/Preferences/x", "Library/Containers/com.ornek.app/Data/Documents/Library/Caches",
+              "Library/Containers/com.ornek.app/Data/Library/Caches/a/b", "Library/Group Containers/g/Data/Library/Caches/x"] {
+        #expect(denial(p) == .insideAppData, "\(p)")
+    }
+    #expect(denial("Library/Containers/com.apple.Notes/Data/Library/Caches/com.apple.Notes") == .protected)
+}
+
 @Test func protectionIgnoresLetterCaseAndUnicodeForm() throws {
     let t = try TempDir(); defer { t.remove() }
     let kept = try t.dir("Özel Klasör")

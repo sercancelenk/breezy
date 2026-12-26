@@ -18,6 +18,7 @@ CleanerCore, DiskScanner, Rules, Safety, AI, Preferences, Cleaning, AppModel, Cl
 ## Kurallar
 - Silme yalnızca `Safety` geçidinden geçer. Kalıcı silme yok, `NSWorkspace.recycle` kullan.
 - AI'a yalnızca metadata gider (yol, boyut, tarih, klasör türü), dosya içeriği asla.
+- Kullanıcının dosyası açılıp okunmaz: ad, yer, boyut, tarih, öznitelik, klasör listesi ve işaret dosyasının varlığı yeter. Yeni kural içerik okumadan güvenli olamıyorsa öğe elle seçilir ya da kural eklenmez. `PrivacyPromiseTests` korur; izin listesi yalnızca Breezy'nin kendi ayar ve geçmiş dosyasıdır.
 - API key yalnızca Keychain'de. Loga, teste, fixture'a yazma.
 - Yeni kural = yeni `Rule` + fixture'lı birim testi. Önce test yaz.
 - Mevcut kod stilini ve isimlendirmeyi koru. Gereksiz soyutlama, yorum, refactor ekleme.

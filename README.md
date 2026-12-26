@@ -7,12 +7,12 @@
 **Mac'ini güvenle ferahlat.**
 
 Gereksiz dosyaları bulur, silince ne olacağını açıklar ve yalnızca senin onayınla Çöp Kutusu'na taşır.<br/>
-Verilerin bu Mac'ten çıkmaz.
+Dosyalarının içeriği okunmaz, verilerin bu Mac'ten çıkmaz.
 
 ![macOS 26](https://img.shields.io/badge/macOS-26-black?logo=apple)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?logo=swift)
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue)
-![Tests](https://img.shields.io/badge/tests-155%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-181%20passing-brightgreen)
 ![Privacy](https://img.shields.io/badge/telemetry-none-success)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
@@ -54,7 +54,8 @@ Breezy üç şeye odaklanır:
 - **Gizlilik:** Her şey yerelde. İsteğe bağlı AI yalnızca yol ve boyut görür ve her gönderimi sen onaylarsın.
 
 ## Özellikler
-- **Akıllı tarama:** Önbellekler, loglar, Homebrew, Xcode, geliştirici çıktıları (`node_modules`, `target`, `build`, `.gradle`, Python `venv`/`__pycache__`), iPhone/iPad yedekleri ve İndirilenler'deki kurulum dosyaları. Yalnızca güvenli olduğu bilinenler önerilir.
+- **Akıllı tarama:** Önbellekler, loglar, Homebrew, Xcode, geliştirici çıktıları (`node_modules`, `target`, `build`, `.next`, `Pods`…), Gradle, Cargo ve npm gibi araçların ortak önbellekleri, iPhone/iPad yedekleri ve İndirilenler'deki kurulum dosyaları. Yalnızca güvenli olduğu bilinenler önerilir.
+- **Gerçek proje yaşı:** Bir projenin çıktısı, projenin tamamında (kaynak kodu, git ve IDE izleri dahil) uzun süredir hiçbir dosya değişmediyse önerilir. Kartta kaç gündür değişmediği yazar.
 - **Gerçek disk durumu:** Boş alan, dosyaların, temizlenebilir alan ve macOS'in gerektiğinde açabileceği alan ayrı ayrı gösterilir. Çöp Kutusu boşaltılınca gerçek fark söylenir.
 - **Belgeler, Masaüstü, İndirilenler ve Büyük dosyalar:** Ev klasörü tek geçişte ölçülür; her klasör içindeki her şeyin toplamını gösterir (`du` ile aynı). Klasörü tek satırda sil ya da açıp içinden seç. "90 günden eski" ve "1 yıldır değişmemiş" öğeler ayrı listelenir.
    Büyük dosyalar sayfasında eşik 100 MB / 500 MB / **1 GB** / 5 GB. Hiçbiri kendiliğinden seçilmez; Fotoğraf kitaplığı, video kitaplığı ve git deposunun içi bölünmez.
@@ -85,7 +86,8 @@ Bu bölümdeki her taahhüt kodda doğrulanabilir.
 | Taahhüt | Kodda nerede |
 |---|---|
 | AI kapalıyken **ağ bağlantısı yok** (yalnızca senin başlattığın "Bağlantıyı test et" bir "ping" isteği gönderir). Ağa yalnızca `AI` modülündeki `URLSessionHTTPClient` çıkar; başka hiçbir modül `URLSession` kullanmaz. Telemetri, analitik, hesap yok. | `Sources/AI/AIProvider.swift` |
-| AI'a yalnızca **gizlenmiş yol (`~/…`), boyut (MB), kategori, yaş (gün), kural güveni/gerekçesi/etkisi** gider. Dosya içeriği hiçbir yerde okunmaz. | `Sources/AI/AIPrompt.swift` |
+| AI'a yalnızca **gizlenmiş yol (`~/…`), boyut (MB), kategori, yaş (gün), kural güveni/gerekçesi/etkisi** gider. | `Sources/AI/AIPrompt.swift` |
+| **Dosyalarının içeriği okunmaz.** Yalnızca ad, yer, boyut, tarih ve klasör listesi gibi bilgilere bakılır; bir işaret dosyasının var olup olmadığı sorulur, içi açılmaz. Breezy'nin okuduğu tek dosyalar kendi ayarları ve temizlik geçmişidir. Kaynak koda dosya okuyan bir çağrı eklenirse test düşer. | `Tests/CleanerCoreTests/PrivacyPromiseTests.swift` |
 | Gönderilecek metin **önizlenir ve sen onaylamadan gitmez**; önizleme gönderilen **metnin** (sistem + kullanıcı prompt'u) birebir aynısıdır; model adı, `max_tokens` gibi istek parametreleri ve ekstra başlıklar önizlemede yer almaz. | `AIPrompt.preview`, `Sheets.swift` |
 | **API key yalnızca macOS Keychain'de** (`CleanerApp.ai`). Ayar dosyasında, loglarda ya da hata metinlerinde yer almaz. "Ekstra header'lar" ve gövde şablonu ayar dosyasında düz metin saklanır; bu yüzden `Authorization`, `x-api-key` gibi kimlik başlıkları kabul edilmez. Sorgu-parametresi kimlik doğrulaması anahtarı URL'ye koyar; mümkünse Bearer/başlık kullan. | `Sources/Preferences/SecretStore.swift` |
 | **Kalıcı silme yok.** Yalnızca `NSWorkspace.recycle` (Çöp Kutusu). | `Sources/Cleaning/` |
@@ -97,17 +99,19 @@ Yerel bir modelle (ör. Ollama) AI'ı kullanırsan **hiçbir veri Mac'inden çı
 ## Ne taranır? Kurallar
 | Kategori | Kaynak | Varsayılan güven |
 |---|---|---|
-| Uygulama önbellekleri | `~/Library/Caches/*` (Homebrew hariç) | Tanınan uygulamalar önerilir; tanınmayanlar ve geri gelmeyen veri tutanlar (ör. JetBrains) sana sorulur |
+| Uygulama önbellekleri | `~/Library/Caches/*` (Homebrew hariç; JetBrains sürüm sürüm), Slack, VS Code ve Cursor'ın veri klasöründeki önbellekleri, `~/Library/Containers/*/Data/Library/Caches/*` | Tanınan uygulamalar önerilir; tanınmayanlar ve geri gelmeyen veri tutanlar (ör. JetBrains) sana sorulur |
 | Log dosyaları | `~/Library/Logs/*` | Yüksek |
 | Homebrew | `~/Library/Caches/Homebrew` | Yüksek |
 | Xcode | DerivedData, CoreSimulator Caches (yüksek), iOS DeviceSupport (orta), Archives (**düşük**, geri gelmez) | değişir |
-| Geliştirici çıktıları | `node_modules` (yanında `package.json`), `target` (`pom.xml`/`Cargo.toml`), `build` ve `.gradle` (gradle dosyaları), `venv`/`.venv` (`pyvenv.cfg` + manifest), `__pycache__` | Sana sorulur; seçili gelmez (güven yaşa göre: <7 gün düşük, <30 gün orta, sonrası yüksek) |
+| Geliştirici çıktıları | Yanında proje dosyası olan `node_modules`, `target`, `build`, `.gradle`, `.build`, `.next`, `.turbo`, `.dart_tool`, `Pods`, `venv`/`.venv`, `.tox`; ayrıca `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache` | Proje 90 gündür (kendiliğinden geri gelende 30) değişmediyse ve içeriği aracın ürettiği adlardan belliyse önerilir. Sanal ortamlar, hazır uygulama paketi (`.app`, `.dmg`, `.apk`…) ya da tanınmayan dosya içeren klasörler sana sorulur |
+| Geliştirici önbellekleri | `~/.gradle` (`caches`, `wrapper/dists`), `~/.cargo` (`registry`, `git`), `~/.npm/_cacache` | 30 gündür kullanılmadıysa önerilir |
+| | `~/.m2/repository`, `~/Library/pnpm/store`, `~/go/pkg/mod`, `~/.npm/_npx`, `~/.cache/*` | Sana sorulur; nedeni kartında yazar |
 | Cihaz yedekleri | `Library/Application Support/MobileSync/Backup/*` | Orta (geri gelmez) |
 | Kurulum dosyaları | `~/Downloads` içinde `.dmg`, `.pkg`, `.iso`, `.ipsw` | Düşük/orta |
 | Belgeler, Masaüstü, İndirilenler | Klasörün bütün içeriği, büyükten küçüğe | Kişisel; hiçbir zaman seçili gelmez |
 | Büyük dosyalar | Ev klasöründe eşiği aşan dosya ve klasörler, iç içe olanlar bir kez | Hiçbir zaman seçili gelmez |
 
-Geliştirici çıktısı taraması `Ayarlar → Tarama`'daki proje köklerinde yapılır (varsayılan: `Developer`, `development`, `Projects`, `workspace(s)`, `src`, `code`, `Documents`, `Desktop` içinden var olanlar). Hariç tutulan bir yolun altındaki her şey de hariç sayılır.
+Geliştirici çıktısı taraması `Ayarlar → Tarama`'daki proje köklerinde yapılır (varsayılan: `Developer`, `development`, `Projects`, `workspace(s)`, `src`, `code`, `Documents`, `Desktop`, `IdeaProjects`, `PycharmProjects`, `WebstormProjects`, `GolandProjects`, `AndroidStudioProjects`, `GitHub`, `git`, `repos` içinden var olanlar). Hariç tutulan bir yolun altındaki her şey de hariç sayılır.
 
 ## Güven seviyesi ve "silersen ne olur" analizi
 Bunlar iki ayrı sorudur:
@@ -206,6 +210,7 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 **Bugünkü sınırlar**
 - Disk uyarısı eşiği şimdilik sabit (%70); uygulama içinden ayarlanabilmesi sonraki sürümde.
 - "Çalışan uygulamalar" çok süreçli uygulamalarda (ör. Chrome) yalnızca ana sürecin belleğini gösterir.
+- Bir projeyi hiçbir dosyasını değiştirmeden yalnızca çalıştırmak iz bırakmaz; Breezy "kullanılmadı" değil, "değişmedi" der.
 - Yalnızca **ev dizinini** tarar (harici diskler ve sistem alanı kapsam dışı).
 - Toplu "AI ile iyileştir" tek istekte en büyük 40 belirsiz öğeyi değerlendirir.
 - Otomatik güncelleme yok; yeni sürümü Releases sayfasından indirirsin.
@@ -228,7 +233,7 @@ Tasarım belgesi: [`docs/superpowers/specs/`](docs/superpowers/specs), uygulama 
 *Kalite ve sertleştirme*
 - [ ] Kural taramalarını Swift eşzamanlılığına tam uyumlu hale getirme (`Rule` protokolünü `async` yapma).
 - [x] Çöp Kutusu'na taşıma öncesi öğeyi yeniden doğrulama.
-- [ ] Projelerin gerçek kullanım tarihine göre öneri; ek önbellek kuralları.
+- [x] Projelerin son değişikliğine göre öneri; ek önbellek kuralları.
 - [ ] İptal edilen taramanın hemen ardından yeniden taramaya izin verme.
 - [ ] Toplu AI isteğini 40'tan fazla öğe için sıralı gruplara bölme.
 - [ ] Harici disk ve başka birimleri tarama (isteğe bağlı, açık onayla).

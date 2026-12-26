@@ -67,18 +67,29 @@ private func output(_ tool: String, _ args: [String]) throws -> Data {
     return data
 }
 
-/// Aynı anda bakılan `df` ve `diskutil` ile tutar. Disk sürekli değiştiği için küçük pay bırakılır.
+/// `df` ve `diskutil` ile tutar. Öbür testler o sırada diske yazdığı için araç, iki ölçümün arasında çalıştırılır.
 @Test func matchesDfAndDiskutil() throws {
     let home = FileManager.default.homeDirectoryForCurrentUser.path
-    let u = try DiskMonitor.current()
-    let df = String(decoding: try output("/bin/df", ["-k", home]), as: UTF8.self)
-        .split(separator: "\n")[1].split(separator: " ", omittingEmptySubsequences: true)
     let slack: Int64 = 500_000_000
-    #expect(abs(Int64(df[1])! * 1024 - u.total) < slack)
-    #expect(abs(Int64(df[3])! * 1024 - u.free) < slack)
-    let info = try PropertyListSerialization.propertyList(from: try output("/usr/sbin/diskutil", ["info", "-plist", "/"]), format: nil) as? [String: Any]
-    let container = try #require(info?["APFSContainerFree"] as? Int64)
-    #expect(abs(container - u.free) < slack)
+    func bracketed(_ read: () throws -> Int64) throws -> (value: Int64, free: ClosedRange<Int64>) {
+        let before = try DiskMonitor.current().free, value = try read(), after = try DiskMonitor.current().free
+        return (value, min(before, after) - slack ... max(before, after) + slack)
+    }
+    var total: Int64 = 0
+    let df = try bracketed {
+        let row = String(decoding: try output("/bin/df", ["-k", home]), as: UTF8.self)
+            .split(separator: "\n")[1].split(separator: " ", omittingEmptySubsequences: true)
+        total = Int64(row[1])! * 1024
+        return Int64(row[3])! * 1024
+    }
+    let measured = try DiskMonitor.current().total
+    #expect(abs(total - measured) < slack)
+    #expect(df.free.contains(df.value))
+    let container = try bracketed {
+        let info = try PropertyListSerialization.propertyList(from: try output("/usr/sbin/diskutil", ["info", "-plist", "/"]), format: nil) as? [String: Any]
+        return try #require(info?["APFSContainerFree"] as? Int64)
+    }
+    #expect(container.free.contains(container.value))
 }
 
 /// Gerçek yaz-sil: yalnızca geçici klasörde, 300 MB.

@@ -42,6 +42,15 @@ Kullanıcı uygulamayı açar, "Tara" der. Uygulama kategoriler halinde önerile
   - `build/` ve `.gradle` (`build.gradle`)
   - `venv`, `.venv`, `__pycache__` (`requirements.txt` veya `pyproject.toml`)
 
+### 1.1 ile gelenler
+- **Proje yaşı:** en yeni dosya tarihi boyutla aynı gezintide, projenin tamamında aranır. Proje, en yakın git deposudur; yoksa kökün altında proje dosyası olan en üst klasördür. `.git`, `.idea`, `.vscode` izleri sayılır. Okunamayan, hariç tutulan ya da atlanan bir yer varsa, kök bir deponun içindeyse yaş kanıtlanmamış sayılır.
+- **Öneri koşulu:** kendiliğinden geri gelende 30, komut isteyende 90 gün hareketsizlik; proje klasöre bu süre içinde eklenmemiş; içerik `ArtifactPattern.isProven` ile aracın ürettiği adlardan kanıtlanmış; dağıtım paketi yok. Kanıt `Finding.quiet` içinde taşınır ve `Cleaner` taşımadan önce yeniden sınar.
+- **Ortak önbellekler** (`DevCacheRule`, kategori `devCache`): Gradle, Cargo ve npm 30 gün hareketsizse önerilir; Maven deposu, pnpm deposu, Go modülleri, npx araçları ve `~/.cache` altındakiler elle seçilir.
+- **Uygulama içi önbellekler** (`AppCacheRule`): güvenlik geçidi yalnızca `AppCache`teki tam adlara izin verir (Slack, VS Code, Cursor) ve kum havuzundaki uygulamaların `Data/Library/Caches` altındaki klasörlerine. Bu, v3'teki `Application Support` analizi değildir.
+- **JetBrains** sürüm klasörleri tek tek listelenir, yerel geçmiş yüzünden hiçbiri önerilmez.
+- **Dosya içeriği okunmaz:** `PrivacyPromiseTests` korur.
+- iOS simülatörleri dışarıda: dosya silerek değil Xcode'un komutuyla temizlenmeli, ayrı karar ister.
+
 Not: Çöp Kutusu içeriği v1 kurallarında yoktur. Zaten Çöp Kutusu'ndaki bir öğeyi "Çöp Kutusu'na taşımak" anlamsızdır ve kalıcı silme v1 kapsamı dışındadır. Rapor, alanın gerçekte Çöp Kutusu boşaltılınca açılacağını kullanıcıya söyler ve Çöp Kutusu'nu Finder'da açan bir buton sunar.
 
 ## AI katmanı
@@ -69,7 +78,7 @@ Scan → Rules → `[Finding]` → (opsiyonel) AI puanlama → pano → kullanı
 ## Güvenlik kuralları
 - Silme yalnızca `Safety` geçidinden geçer; geçmeyen yol reddedilir.
 - Ev dizini kökleri ve sistem yolları hiçbir zaman önerilmez.
-- Yakın zamanda değiştirilmiş projeler düşük güvenle işaretlenir.
+- Yakın zamanda değiştirilmiş ya da yaşı kanıtlanamayan projeler önerilmez.
 - Varsayılan silme Çöp Kutusu'na taşıma, kalıcı silme yoktur (v1).
 
 ## Hata yönetimi

@@ -121,7 +121,7 @@ struct RootView: View {
             }
             if !hasFDA {
                 banner(icon: "lock.shield.fill", tint: Theme.amber,
-                       text: "Tam Disk Erişimi verilmedi; bazı klasörler taranamayabilir.") {
+                       text: "Tam Disk Erişimi verilmedi; bazı klasörler taranamayabilir. " + Promise.line) {
                     Button("Ayarları aç") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
                     }.buttonStyle(SoftButtonStyle())
@@ -207,7 +207,7 @@ struct RootView: View {
         switch model.phase {
         case _ where model.phase != .scanning && model.phase != .cleaning && notScanned:
             EmptyState(symbol: "externaldrive.badge.checkmark", title: "Henüz taranmadı",
-                       message: "Gereksiz dosyaları bulmak için taramayı başlat.") {
+                       message: "Gereksiz dosyaları bulmak için taramayı başlat.\n" + Promise.line) {
                 if case .category(let c) = filter {
                     Button("“\(c.title)” kategorisini tara") { model.startCategoryScan(c) }.buttonStyle(AuroraButtonStyle())
                 } else {

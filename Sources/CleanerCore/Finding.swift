@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FindingCategory: String, Sendable, Codable, CaseIterable {
-    case cache, logs, homebrew, xcode, devArtifact, large, backup, installers
+    case cache, logs, homebrew, xcode, devArtifact, devCache, large, backup, installers
 
     public var title: String {
         switch self {
@@ -10,6 +10,7 @@ public enum FindingCategory: String, Sendable, Codable, CaseIterable {
         case .homebrew: "Homebrew önbelleği"
         case .xcode: "Xcode"
         case .devArtifact: "Geliştirici çıktıları"
+        case .devCache: "Geliştirici önbellekleri"
         case .large: "Büyük dosyalar"
         case .backup: "Cihaz yedekleri"
         case .installers: "Kurulum dosyaları"
@@ -40,6 +41,14 @@ public enum Confidence: Int, Sendable, Codable, Comparable {
     }
 }
 
+/// Önerinin dayandığı kanıt: `place` içinde `since` tarihinden beri hiçbir dosya değişmedi.
+public struct Quiet: Sendable, Hashable {
+    public let place: URL
+    public let since: Date
+
+    public init(place: URL, since: Date) { self.place = place; self.since = since }
+}
+
 public struct Finding: Sendable, Identifiable, Hashable {
     public var id: String { url.path }
     public let url: URL
@@ -64,11 +73,14 @@ public struct Finding: Sendable, Identifiable, Hashable {
     /// Tarama anındaki kimliği ve içindeki en yeni dosyanın tarihi; silmeden hemen önce karşılaştırılır.
     public var identity: FileIdentity?
     public var newest: Date?
+    /// Öneri öğenin kullanılmamasına dayanıyorsa kanıtı; silmeden hemen önce yeniden sınanır.
+    public var quiet: Quiet?
 
     public init(url: URL, size: Int64, category: FindingCategory, confidence: Confidence,
                 reason: String, lastModified: Date?, impact: Impact = .routine,
                 ruleConfidence: Confidence? = nil, caution: String? = nil, blockReason: String? = nil, fileCount: Int? = nil,
-                identity: FileIdentity? = nil, newest: Date? = nil) {
+                identity: FileIdentity? = nil, newest: Date? = nil, quiet: Quiet? = nil) {
+        self.quiet = quiet
         self.identity = identity
         self.newest = newest
         self.fileCount = fileCount

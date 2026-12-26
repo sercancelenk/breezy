@@ -67,6 +67,7 @@ extension FindingCategory {
         case .homebrew: "cup.and.saucer.fill"
         case .xcode: "hammer.fill"
         case .devArtifact: "shippingbox.fill"
+        case .devCache: "tray.full.fill"
         case .large: "externaldrive.fill"
         case .backup: "iphone.gen3"
         case .installers: "arrow.down.app.fill"
@@ -80,6 +81,7 @@ extension FindingCategory {
         case .homebrew: Theme.coral
         case .xcode: Theme.teal
         case .devArtifact: Theme.mint
+        case .devCache: Theme.indigo
         case .large: Theme.coral
         case .backup: Theme.indigo
         case .installers: Theme.teal

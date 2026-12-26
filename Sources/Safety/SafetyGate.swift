@@ -64,7 +64,7 @@ public struct SafetyGate: Sendable {
         "Library/Safari", "Library/Cookies", "Library/Preferences", "Library/Application Support/AddressBook",
         "Library/Application Support/CleanerApp",
     ])
-    /// Her uygulamanın verisi tek parçadır: bütün olarak seçilebilir, içinden parça silinemez.
+    /// Her uygulamanın verisi tek parçadır: bütün olarak seçilebilir, içinden parça silinemez. Tek istisna `AppCache`.
     private static let appData: Set<[String]> = keys(["Library/Containers", "Library/Group Containers", "Library/Application Support"])
     private static let backups = ["library", "application support", "mobilesync", "backup"]
 
@@ -97,9 +97,10 @@ public struct SafetyGate: Sendable {
         } else if rel.count > 2, Self.appData.contains(Array(rel.prefix(2))) {
             // Apple'ın Notlar, Sesli Notlar, Anımsatıcılar gibi depoları.
             if rel[1] != "application support", rel[2].contains("com.apple.") { return .protected }
-            if rel.count > 3 { return .insideAppData }
+            if rel.count > 3, !AppCache.contains(rel) { return .insideAppData }
         }
-        if let d = partOfAWhole(url, depth: rel.count - 1) { return d }
+        // Kum havuzu klasörünün adı uygulama kimliğidir; `com.ornek.app` macOS'e paket gibi görünür.
+        if !AppCache.contains(rel), let d = partOfAWhole(url, depth: rel.count - 1) { return d }
         for e in excluded {
             if key.isInside(e.key) { return .excluded }
             if e.key.isInside(key) { return .containsExcluded(e.name) }

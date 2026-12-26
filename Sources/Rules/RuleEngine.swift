@@ -16,9 +16,10 @@ public struct RuleEngine: Sendable {
     public static func standard() -> RuleEngine {
         RuleEngine(rules: [
             backupRule, InstallersRule(),
-            ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew"],
+            ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew", "JetBrains"],
                          confidence: .high, reason: "Uygulama önbelleği; uygulama yeniden oluşturur",
-                         impact: .genericCache, knownApps: true),
+                         impact: .genericCache, known: KnownApps.impact(forCacheAt:)),
+            JetBrainsRule(), AppCacheRule(),
             ChildrenRule(category: .logs, relativeDirectory: "Library/Logs", excluding: [],
                          confidence: .high, reason: "Log dosyaları",
                          impact: Impact(regeneration: .automatic, risk: .minimal,
@@ -29,7 +30,10 @@ public struct RuleEngine: Sendable {
                       impact: Impact(regeneration: .automatic, risk: .minimal,
                                      note: "Kurulu paketler etkilenmez; yeniden kurulumda paketler tekrar indirilir.")),
             ]),
-            DevArtifactRule(),
+            DevArtifactRule(), DevCacheRule(),
+            ChildrenRule(category: .devCache, relativeDirectory: ".cache", excluding: [],
+                         confidence: .high, reason: "Araçların ev klasöründeki önbelleği",
+                         impact: .genericCache, known: { KnownApps.impact(forHomeCacheNamed: $0.lastPathComponent) }, minBytes: 1_000_000),
             FixedPathsRule(category: .xcode, entries: [
                 .init(relativePath: "Library/Developer/Xcode/DerivedData",
                       reason: "Xcode derleme çıktıları; yeniden üretilir", confidence: .high,
@@ -75,7 +79,8 @@ public struct RuleEngine: Sendable {
             return f
         }
         return Self.dropNested(allowed)
-            .sorted { $0.size > $1.size }
+            // Aynı öğe iki kökten geldiyse temkinli olan kalır.
+            .sorted { ($0.size, $0.caution == nil ? 0 : 1) > ($1.size, $1.caution == nil ? 0 : 1) }
             .filter { seen.insert(DiskItemKey($0.url)).inserted }
     }
 

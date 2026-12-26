@@ -93,6 +93,11 @@ struct DiskHero<Actions: View>: View {
     }
 }
 
+/// Güvenin sorulduğu her yerde aynı söz. Kodda karşılığı `PrivacyPromiseTests` ile korunur.
+enum Promise {
+    static let line = "Breezy yalnızca ad, yer, boyut ve tarihe bakar; dosyalarını açıp okumaz."
+}
+
 enum DiskText {
     static func free(_ disk: DiskUsage?) -> String { disk.map { "\(Format.bytes($0.free)) boş" } ?? "Ölçülemedi" }
 }

@@ -21,10 +21,13 @@ public struct SettingsData: Codable, Sendable, Equatable {
     /// MB; 0 = büyük öğe taraması kapalı.
     public var largeItemThresholdMB: Int
     public var appearance: AppearanceMode
+    /// Varsayılan proje köklerinin hangi listeden geldiği; yeni adlar yalnızca listesine dokunmamış kullanıcıya eklenir.
+    public var rootsRevision: Int
 
     public init(profiles: [ProviderProfile] = [], activeProfileID: UUID? = nil, aiEnabled: Bool = false,
                 scanRoots: [String] = [], excludedPaths: [String] = [], largeItemThresholdMB: Int = 1024,
-                appearance: AppearanceMode = .system) {
+                appearance: AppearanceMode = .system, rootsRevision: Int = Self.currentRoots) {
+        self.rootsRevision = rootsRevision
         self.profiles = profiles; self.activeProfileID = activeProfileID; self.aiEnabled = aiEnabled
         self.scanRoots = scanRoots; self.excludedPaths = excludedPaths
         self.largeItemThresholdMB = largeItemThresholdMB; self.appearance = appearance
@@ -39,19 +42,36 @@ public struct SettingsData: Codable, Sendable, Equatable {
         excludedPaths = try c.decodeIfPresent([String].self, forKey: .excludedPaths) ?? []
         largeItemThresholdMB = try c.decodeIfPresent(Int.self, forKey: .largeItemThresholdMB) ?? 1024
         appearance = try c.decodeIfPresent(AppearanceMode.self, forKey: .appearance) ?? .system
+        rootsRevision = try c.decodeIfPresent(Int.self, forKey: .rootsRevision) ?? 1
     }
 
     public var activeProfile: ProviderProfile? { profiles.first { $0.id == activeProfileID } }
 
     /// Diskteki gerçek adlar kullanılır; harf büyüklüğü farklı iki aday aynı klasörü iki kez ekleyemez.
     public static func defaults(home: URL) -> SettingsData {
-        let candidates = ["Developer", "development", "dev", "Projects",
-                          "workspace", "workspaces", "src", "code", "Documents", "Desktop"].map { $0.lowercased() }
+        SettingsData(scanRoots: roots(home: home, revision: currentRoots))
+    }
+
+    public static let currentRoots = 2
+    private static let firstRoots = ["Developer", "development", "dev", "Projects", "workspace", "workspaces", "src", "code", "Documents", "Desktop"]
+    /// JetBrains ve Android Studio'nun varsayılan proje klasörleri ile yaygın depo klasörleri.
+    private static let secondRoots = ["IdeaProjects", "PycharmProjects", "WebstormProjects", "GolandProjects", "AndroidStudioProjects", "GitHub", "git", "repos"]
+
+    private static func roots(home: URL, revision: Int) -> [String] {
+        let candidates = (firstRoots + (revision < 2 ? [] : secondRoots)).map { $0.lowercased() }
         let onDisk = (try? FileManager.default.contentsOfDirectory(atPath: home.path)) ?? []
-        let roots = onDisk.filter { candidates.contains($0.lowercased()) }
+        return onDisk.filter { candidates.contains($0.lowercased()) }
             .sorted { (candidates.firstIndex(of: $0.lowercased())!, $0) < (candidates.firstIndex(of: $1.lowercased())!, $1) }
             .map { home.appendingPathComponent($0).path }
-        return SettingsData(scanRoots: roots)
+    }
+
+    /// Eski sürümün kökleri hiç değiştirilmediyse yeni varsayılanlar eklenir; kullanıcının kendi listesine dokunulmaz.
+    func upgraded(home: URL) -> SettingsData {
+        guard rootsRevision < Self.currentRoots else { return self }
+        var out = self
+        if Set(scanRoots) == Set(Self.roots(home: home, revision: rootsRevision)) { out.scanRoots = Self.roots(home: home, revision: Self.currentRoots) }
+        out.rootsRevision = Self.currentRoots
+        return out
     }
 
     /// Bozuk dosyadan okunabilen alanları kurtarır. `exclusionsIntact` yalnızca hariç listesi eksiksiz okunduysa doğrudur.
@@ -104,7 +124,12 @@ public struct SettingsStore: Sendable {
             let exists = FileManager.default.fileExists(atPath: fileURL.path)
             return (.defaults(home: home), exists ? Damage(backup: nil, exclusionsIntact: false) : nil)
         }
-        if let decoded = try? JSONDecoder().decode(SettingsData.self, from: data) { return (decoded, nil) }
+        if let decoded = try? JSONDecoder().decode(SettingsData.self, from: data) {
+            let current = decoded.upgraded(home: home)
+            // Bir kez yazılır; sonradan açılan bir klasör listeyi eski haline döndüremez.
+            if current != decoded { try? save(current) }
+            return (current, nil)
+        }
         let copy = fileURL.deletingPathExtension().appendingPathExtension("bozuk-\(UUID().uuidString.prefix(8)).json")
         let saved = (try? data.write(to: copy, options: .withoutOverwriting)) != nil
         let rescued = SettingsData.salvage(from: data, home: home)

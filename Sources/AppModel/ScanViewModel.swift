@@ -54,6 +54,7 @@ public final class ScanViewModel {
     @ObservationIgnored private let readDisk: @Sendable () throws -> DiskUsage
     @ObservationIgnored private let isSynced: @Sendable (URL) -> Bool
     @ObservationIgnored private let openApps: @Sendable () -> [OpenApp]
+    @ObservationIgnored private let dateAdded: @Sendable (URL) -> Date?
     @ObservationIgnored private let historyStore: CleanHistory
     @ObservationIgnored private var largeCache: (key: LargeKey, nodes: [FolderNode])?
 
@@ -62,6 +63,7 @@ public final class ScanViewModel {
                 http: any HTTPClient = URLSessionHTTPClient(),
                 isSynced: @escaping @Sendable (URL) -> Bool = { FileManager.default.isUbiquitousItem(at: $0) },
                 openApps: @escaping @Sendable () -> [OpenApp] = AppInUse.openApps,
+                dateAdded: @escaping @Sendable (URL) -> Date? = DirectorySizer.dateAdded,
                 readDisk: (@Sendable () throws -> DiskUsage)? = nil) {
         self.openApps = openApps
         historyStore = CleanHistory(fileURL: store.fileURL.deletingLastPathComponent().appendingPathComponent("history.json"))
@@ -73,7 +75,8 @@ public final class ScanViewModel {
         let box = SettingsBox(loaded.settings)
         settingsBox = box
         self.isSynced = isSynced
-        files = HomeFiles(home: home, scanner: scanner) { Set(box.value.excludedPaths) }
+        self.dateAdded = dateAdded
+        files = HomeFiles(home: home, scanner: scanner, dateAdded: dateAdded) { Set(box.value.excludedPaths) }
         damage = loaded.damage
         if damage?.backup != nil { try? store.save(loaded.settings) }
     }
@@ -285,7 +288,7 @@ public final class ScanViewModel {
     private var gate: SafetyGate { SafetyGate(home: home, excludedPaths: Set(settings.excludedPaths)) }
 
     private func scanContext(roots: [URL]) -> RuleContext {
-        RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths))
+        RuleContext(home: home, scanRoots: roots, excludedPaths: Set(settings.excludedPaths), dateAdded: dateAdded)
     }
 
     /// Ev klasörü içindeki kökler; aynı klasör farklı yazımlarla eklenmişse bir kez.

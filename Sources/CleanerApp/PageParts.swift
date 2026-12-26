@@ -60,7 +60,7 @@ struct EmptyState<Action: View>: View {
                 .frame(width: 92, height: 92).background(Theme.aurora, in: Circle())
                 .shadow(color: Theme.aubergine.opacity(0.4), radius: 18, y: 6)
             Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.textPrimary)
-            Text(message).font(.system(size: 14)).foregroundStyle(Theme.textSecondary)
+            Text(message).font(.system(size: 14)).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center)
             action.padding(.top, 4)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -12,6 +12,8 @@ public struct SizeResult: Sendable, Equatable {
     public var mounts = 0
     /// Tarama yarıda kesilmediyse doğru.
     public var isComplete = true
+    /// Dağıtıma hazır paketler (imzalı uygulama, .dmg, .apk…); yalnızca istenince sayılır.
+    public var releases = 0
 
     public init(bytes: Int64 = 0, files: Int = 0, unreadable: Int = 0) {
         self.bytes = bytes; self.files = files; self.unreadable = unreadable
@@ -23,7 +25,8 @@ public enum DirectorySizer {
 
     /// Ayrılmış (allocated) boyut, `du` gibi: hard link bir kez sayılır, sembolik bağlantılar takip edilmez,
     /// başka diske geçilmez.
-    public static func measure(_ url: URL, cancel: CancelFlag? = nil) -> SizeResult {
+    /// `releases`: dağıtım paketleri de sayılsın mı? Yalnızca adlara bakılır.
+    public static func measure(_ url: URL, cancel: CancelFlag? = nil, releases: Bool = false) -> SizeResult {
         var out = SizeResult()
         var st = stat()
         guard lstat(url.path, &st) == 0 else {
@@ -45,9 +48,12 @@ public enum DirectorySizer {
             switch Int32(ent.pointee.fts_info) {
             case FTS_D:
                 if let s = ent.pointee.fts_statp, s.pointee.st_dev != st.st_dev { out.mounts += 1 }
+                if releases, ent.pointee.fts_level > 0, ReleasePackage.matches(entryName(ent)) { out.releases += 1 }
             case FTS_F:
                 if let s = ent.pointee.fts_statp {
-                    out.add(s.pointee, links: &links, isView: strcmp(FinderView.name, UnsafeRawPointer(ent).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)) == 0)
+                    let name = entryName(ent)
+                    out.add(s.pointee, links: &links, isView: strcmp(FinderView.name, name) == 0)
+                    if releases, ReleasePackage.matches(name) { out.releases += 1 }
                 }
             case FTS_DNR, FTS_ERR, FTS_NS:
                 // EDEADLK: içeriği iCloud'da olan klasör; indirmeden okunamaz ve burada yer kaplamaz.
@@ -61,11 +67,31 @@ public enum DirectorySizer {
     public static func modificationDate(of url: URL) -> Date? {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
+
+    /// Öğenin bulunduğu klasöre eklendiği an. İndirilen ya da taşınan dosya kendi eski tarihini korur, bu tarih korumaz.
+    public static func dateAdded(to url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.addedToDirectoryDateKey]))?.addedToDirectoryDate
+    }
+}
+
+/// `fts_name` yapının sonunda yer alan değişken uzunlukta bir alandır; işaretçiyle okunur.
+public func entryName(_ ent: UnsafeMutablePointer<FTSENT>) -> UnsafePointer<CChar> {
+    UnsafeRawPointer(ent).advanced(by: MemoryLayout<FTSENT>.offset(of: \.fts_name)!).assumingMemoryBound(to: CChar.self)
+}
+
+/// Derleme klasöründe durabilen ama yeniden derlemekle aynısı gelmeyen paketler: imzalı uygulama, disk imajı, mağaza paketi.
+enum ReleasePackage {
+    private static let extensions = ["app", "dmg", "pkg", "ipa", "apk", "aab", "xcarchive", "msi"]
+
+    static func matches(_ name: UnsafePointer<CChar>) -> Bool {
+        guard let dot = strrchr(name, 46) else { return false }
+        return extensions.contains { strcasecmp(dot + 1, $0) == 0 }
+    }
 }
 
 /// Finder bir klasör açılınca bu dosyayı kendisi yazar; içerik değişikliği sayılmaz, yalnızca boyutu eklenir.
-enum FinderView {
-    static let name = ".DS_Store"
+public enum FinderView {
+    public static let name = ".DS_Store"
 }
 
 extension SizeResult {
