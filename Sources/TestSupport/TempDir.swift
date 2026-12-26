@@ -30,5 +30,12 @@ public struct TempDir {
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.appendingPathComponent(rel).path)
     }
 
+    /// Klasörü içindeki her şeyle birlikte eskitir.
+    public func age(_ rel: String, daysAgo: Int) throws {
+        let kids = FileManager.default.enumerator(atPath: url.appendingPathComponent(rel).path)?.compactMap { $0 as? String } ?? []
+        for k in kids { try setModified(rel + "/" + k, daysAgo: daysAgo) }
+        try setModified(rel, daysAgo: daysAgo)
+    }
+
     public func remove() { try? FileManager.default.removeItem(at: url) }
 }

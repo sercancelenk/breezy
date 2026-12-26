@@ -127,7 +127,7 @@ struct FilesPage<Banners: View>: View {
 
     private var emptyMessage: String {
         guard let folder else { return "\(threshold) ve üzeri seçilebilir bir dosya ya da klasör bulunamadı." }
-        return isList ? "\(folder.oldAfterDays) gündür değişmemiş büyük bir öğe yok." : "Bu klasör boş."
+        return isList ? folder == .downloads ? "90 günden eski büyük bir öğe yok." : "\(folder.oldAfterDays) gündür değişmemiş büyük bir öğe yok." : "Bu klasör boş."
     }
 }
 

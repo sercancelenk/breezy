@@ -1,5 +1,6 @@
 import Foundation
 import CleanerCore
+import DiskScanner
 
 public struct RuleContext: Sendable {
     public let home: URL
@@ -7,9 +8,12 @@ public struct RuleContext: Sendable {
     public let excludedPaths: Set<String>
     public let now: Date
     public let log: ScanLog
+    /// Öğenin klasörüne eklendiği an; dosyanın kendi tarihinden farklıdır.
+    public let dateAdded: @Sendable (URL) -> Date?
 
     public init(home: URL, scanRoots: [URL] = [], excludedPaths: Set<String> = [], now: Date = Date(),
-                log: ScanLog = ScanLog()) {
+                log: ScanLog = ScanLog(), dateAdded: @escaping @Sendable (URL) -> Date? = DirectorySizer.dateAdded) {
+        self.dateAdded = dateAdded
         self.log = log
         self.home = home
         self.scanRoots = scanRoots

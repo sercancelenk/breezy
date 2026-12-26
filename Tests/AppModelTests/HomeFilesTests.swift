@@ -11,9 +11,10 @@ import Cleaning
 
 @MainActor private func model(_ t: TempDir, trasher: any Trasher = StubTrasher(), scanner: any TreeScanning = HomeScanner(floor: 50_000),
                               engine: RuleEngine = .standard(), http: any HTTPClient = StubHTTP(json: "{}"),
-                              synced: @escaping @Sendable (URL) -> Bool = { _ in false }) -> ScanViewModel {
+                              synced: @escaping @Sendable (URL) -> Bool = { _ in false },
+                              added: @escaping @Sendable (URL) -> Date? = { _ in nil }) -> ScanViewModel {
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")), secrets: InMemorySecretStore(),
-                          engine: engine, scanner: scanner, home: t.url, trasher: trasher, http: http, isSynced: synced)
+                          engine: engine, scanner: scanner, home: t.url, trasher: trasher, http: http, isSynced: synced, dateAdded: added)
     m.settings.scanRoots = []
     return m
 }
@@ -148,6 +149,18 @@ private struct FixedTree: TreeScanning {
     await m.files.scan()
     let names = m.files.untouched(in: .downloads).map { $0.path.dropFirst(t.url.path.count + 11) }
     #expect(names == ["eski", "aktif/a.bin"])
+}
+
+/// Dün indirilen eski tarihli arşiv "90 günden eski" değildir. Belgeler'de ise son değişiklik sorulur.
+@MainActor @Test func recentDownloadsWithOldFileDatesAreNotOld() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    for rel in ["Downloads/dün", "Downloads/çoktan", "Documents/arşiv"] {
+        try t.file(rel + "/a.bin", bytes: 90_000); try t.age(rel, daysAgo: 800)
+    }
+    let m = model(t, added: { Date().addingTimeInterval($0.lastPathComponent == "çoktan" ? -200 * 86_400 : -86_400) })
+    await m.files.scan()
+    #expect(m.files.untouched(in: .downloads).map(\.url.lastPathComponent) == ["çoktan"])
+    #expect(m.files.untouched(in: .documents).map(\.url.lastPathComponent) == ["arşiv"])
 }
 
 /// iCloud ile eşitlenen öğe ayrı onay olmadan taşınmaz.

@@ -75,7 +75,8 @@ public struct RuleEngine: Sendable {
             return f
         }
         return Self.dropNested(allowed)
-            .sorted { $0.size > $1.size }
+            // Aynı öğe iki kökten geldiyse temkinli olan kalır.
+            .sorted { ($0.size, $0.caution == nil ? 0 : 1) > ($1.size, $1.caution == nil ? 0 : 1) }
             .filter { seen.insert(DiskItemKey($0.url)).inserted }
     }
 

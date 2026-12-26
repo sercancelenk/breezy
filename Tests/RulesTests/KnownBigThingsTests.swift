@@ -18,7 +18,12 @@ import CleanerCore
     try t.file("Downloads/tool.pkg", bytes: 20_000)
     try t.file("Downloads/notes.pdf", bytes: 20_000)
     try t.file("Downloads/sub/disk.iso", bytes: 20_000)
-    let out = InstallersRule().scan(RuleContext(home: t.url))
+    let old = Date().addingTimeInterval(-60 * 86_400)
+    try t.setModified("Downloads/app.dmg", daysAgo: 900)
+    let out = InstallersRule().scan(RuleContext(home: t.url, dateAdded: { $0.lastPathComponent == "tool.pkg" ? old : Date() }))
     #expect(Set(out.map { $0.url.lastPathComponent }) == ["app.dmg", "tool.pkg", "disk.iso"])
     #expect(out.allSatisfy { $0.category == .installers && $0.confidence != .high })
+    // Yaş, dosyanın kendi tarihinden değil indirildiği günden gelir.
+    #expect(Set(out.filter { $0.confidence == .medium }.map(\.url.lastPathComponent)) == ["tool.pkg"])
+    #expect(out.first { $0.url.lastPathComponent == "app.dmg" }?.reason.contains("bugün eklendi") == true)
 }

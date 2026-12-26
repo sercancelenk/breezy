@@ -2,15 +2,16 @@ import Foundation
 import Testing
 import TestSupport
 import CleanerCore
+import DiskScanner
 import Rules
 import Preferences
 import Cleaning
 @testable import AppModel
 
 @MainActor private func model(_ t: TempDir, trasher: any Trasher = StubTrasher(), excluded: [String] = [],
-                              roots: [String] = ["w"]) -> ScanViewModel {
+                              roots: [String] = ["w"], added: @escaping @Sendable (URL) -> Date? = DirectorySizer.dateAdded) -> ScanViewModel {
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(), home: t.url, trasher: trasher, http: StubHTTP(json: "{}"))
+                          secrets: InMemorySecretStore(), home: t.url, trasher: trasher, http: StubHTTP(json: "{}"), dateAdded: added)
     m.settings.scanRoots = roots.map { t.url.appendingPathComponent($0).path }
     m.settings.excludedPaths = excluded.map { t.url.appendingPathComponent($0).path }
     return m
@@ -35,15 +36,23 @@ import Cleaning
     #expect(selectedNames(m) == ["CocoaPods"])
 }
 
-/// Klasörün kendi tarihi gerçek kullanımı göstermez; yaşı kanıtlanamayan çıktı seçili gelmez.
-@MainActor @Test func projectOutputsAreNotPreselectedWhileTheirAgeIsUnproven() async throws {
+/// Klasörün kendi tarihi gerçek kullanımı göstermez; yalnızca bütünüyle hareketsiz projenin çıktısı seçili gelir.
+@MainActor @Test func onlyOutputsOfQuietProjectsArePreselected() async throws {
     let t = try TempDir(); defer { t.remove() }
-    try t.file("w/p/package.json"); try t.file("w/p/node_modules/a/i.js", bytes: 9_000)
-    try t.setModified("w/p/node_modules", daysAgo: 90)
-    let m = model(t)
+    for p in ["eski", "aktif"] {
+        for f in ["package.json", "package-lock.json", "node_modules/.package-lock.json", "node_modules/a/i.js"] { try t.file("w/\(p)/\(f)", bytes: 9_000) }
+        try t.age("w/\(p)", daysAgo: 200)
+    }
+    try t.setModified("w/aktif/package.json", daysAgo: 1)
+    let trash = StubTrasher(), m = model(t, trasher: trash, added: { _ in nil })
     await m.scan()
-    #expect(m.findings.map { $0.url.lastPathComponent } == ["node_modules"])
-    #expect(m.selected.isEmpty)
+    #expect(m.findings.count == 2)
+    #expect(m.selected == [t.url.path + "/w/eski/node_modules"])
+    // Tarama ile silme arasında projeye dönülürse öneri geçersizdir.
+    try t.file("w/eski/yeni.js")
+    await m.clean(m.chosen())
+    #expect(await trash.trashed.isEmpty)
+    #expect(m.report?.failures.first?.message.contains("Taramadan sonra kullanılmış") == true)
 }
 
 @MainActor @Test func parentOfAnExcludedFolderIsNeverTrashed() async throws {

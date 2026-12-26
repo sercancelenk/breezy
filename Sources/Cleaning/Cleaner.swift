@@ -86,8 +86,13 @@ public struct Cleaner: Sendable {
         if let app = AppInUse.user(of: f, home: gate.home, among: openApps()) {
             return skip("\(app.name) açık; kapatıp yeniden dene.")
         }
-        // Kendiliğinden geri gelenler sürekli değişir; kişisel ve geri gelmeyen öğelerde yeni içerik varsa dokunulmaz.
-        let grown = !f.impact.preselectable && FileIdentity(of: f.url) == f.identity ? newContent(in: f) : nil
+        // Öneri projenin kullanılmamasına dayanıyordu; taramadan sonra üzerinde çalışıldıysa öneri de geçersizdir.
+        if let q = f.quiet, let newest = Activity.around(q.place).newest, newest > q.since {
+            return skip("Taramadan sonra kullanılmış; yeniden tarayıp bir daha bak.")
+        }
+        // Kendiliğinden geri gelenler sürekli değişir; kişisel, geri gelmeyen ve hareketsiz diye önerilen öğelerde yeni içerik varsa dokunulmaz.
+        let mustBeSame = !f.impact.preselectable || f.quiet != nil
+        let grown = mustBeSame && FileIdentity(of: f.url) == f.identity ? newContent(in: f) : nil
         // Kimlik en son bakılır: içeriği saymak uzun sürebilir.
         guard let identity = FileIdentity(of: f.url) else {
             return .init(finding: f, message: "Artık yerinde değil.", isGone: true)
