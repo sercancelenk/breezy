@@ -9,7 +9,7 @@ struct HomePage<Banners: View>: View {
     @Environment(ScanViewModel.self) private var model
     @Environment(AppsMonitor.self) private var apps
     let hasFDA: Bool
-    let open: (SidebarFilter) -> Void
+    let show: (SidebarFilter) -> Void
     /// Yalnızca güvenli öğelerle onay ekranını açar.
     let clean: () -> Void
     @ViewBuilder let banners: Banners
@@ -71,14 +71,14 @@ struct HomePage<Banners: View>: View {
 
     private var sun: some View {
         Circle().fill(Ufuk.sun.color).opacity(0.85).frame(width: 60, height: 60)
-            .frame(maxWidth: .infinity, alignment: .center).padding(.top, 104).accessibilityHidden(true)
+            .frame(maxWidth: .infinity, alignment: .center).padding(.top, 130).accessibilityHidden(true)
     }
 
     /// Manzaranın bir parçasına basınca açılan yer.
     private func page(_ kind: DiskPart.Kind) -> (() -> Void)? {
         switch kind {
-        case .files: return { open(.large) }
-        case .decide, .safe, .cleanable: return { open(.cleanable) }
+        case .files: return { show(.large) }
+        case .decide, .safe, .cleanable: return { show(.cleanable) }
         case .trash: return { Self.openTrash() }
         case .system, .used, .purgeable, .free: return nil
         }
@@ -95,9 +95,9 @@ struct HomePage<Banners: View>: View {
         case .clean:
             Button("Güvenle temizle… \(Format.bytes(model.recommendedBytes))", action: clean).disabled(!model.canClean)
                 .help("Önce ne taşınacağını gösterir; onaylamadan hiçbir şey taşınmaz")
-        case .review: Button("Listeyi aç") { open(.cleanable) }
+        case .review: Button("Listeyi aç") { show(.cleanable) }
         case .openTrash: Button("Çöp Kutusu'nu aç", action: Self.openTrash)
-        case .history: Button("Geri al") { open(.history) }
+        case .history: Button("Geri al") { show(.history) }
         }
     }
 
@@ -198,7 +198,7 @@ struct HomePage<Banners: View>: View {
             }
             ForEach(top.folders.prefix(5)) { f in
                 bar(Self.name(f), (f.isPartial ? "≥ " : "") + Format.bytes(f.bytes), Double(f.bytes) / largest) {
-                    open(UserFolder(rawValue: f.name).map { SidebarFilter.folder($0) } ?? .large)
+                    show(UserFolder(rawValue: f.name).map { SidebarFilter.folder($0) } ?? .large)
                 }
             }
         }
@@ -219,7 +219,7 @@ struct HomePage<Banners: View>: View {
                      : "Karar bekleyen bir öğe yok.")
             }
             ForEach(rows.prefix(5), id: \.category) { r in
-                bar(r.category.title, Format.bytes(r.bytes), Double(r.bytes) / largest) { open(.category(r.category)) }
+                bar(r.category.title, Format.bytes(r.bytes), Double(r.bytes) / largest) { show(.category(r.category)) }
             }
         }
     }
@@ -231,7 +231,7 @@ struct HomePage<Banners: View>: View {
                     Text("\(r.items.count) öğe, \(Format.bytes(r.bytes)) taşındı").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
                     hint(Format.sentence(Format.ago(r.date)) + (isInTrash.map { $0 ? ". Hâlâ Çöp Kutusu'nda." : ". Artık Çöp Kutusu'nda değil." } ?? "."))
                 }
-                if isInTrash == true { Button("Geri al…") { open(.history) }.buttonStyle(SoftButtonStyle()) }
+                if isInTrash == true { Button("Geri al…") { show(.history) }.buttonStyle(SoftButtonStyle()) }
             } else {
                 hint("Henüz yok. Taşıdıkların burada durur ve geri alınabilir.")
             }
@@ -247,7 +247,7 @@ struct HomePage<Banners: View>: View {
                 line(isOver ? "bell.badge.fill" : "bell.fill", isOver ? Theme.warning : Theme.good, "Doluluk %\(disk.percent)",
                      isOver ? "%\(limit) uyarı sınırının üstünde" : "%\(limit) uyarı sınırının altında") { nil }
             }
-            line("memorychip", Theme.accent, "\(apps.apps.count) uygulama açık", apps.apps.first.map { "En çok bellek: \($0.name)" } ?? "") { { open(.apps) } }
+            line("memorychip", Theme.accent, "\(apps.apps.count) uygulama açık", apps.apps.first.map { "En çok bellek: \($0.name)" } ?? "") { { show(.apps) } }
             line("eye.slash.fill", Theme.good, "Dosyalarının içini açmayız", "Yalnızca ad, yer, boyut ve tarih") { nil }
         }
     }

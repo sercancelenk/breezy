@@ -117,10 +117,12 @@ public struct LastScan: Equatable, Sendable {
 
     /// Bozuk ya da elle değiştirilmiş kayıt yanlış sayı göstereceğine hiç gösterilmez.
     func isTrustworthy(home root: URL, now: Date) -> Bool {
-        let prefix = root.path + "/"
+        // Kurallar aynı klasörü bağlantısı çözülmüş yoluyla da verebilir.
+        let real = realpath(root.path, nil).map { p in defer { free(p) }; return String(cString: p) }
+        let roots = [root.path, real ?? root.path].map { $0 + "/" }
         /// Saat geriye alınmış olabilir; küçük kaymalar sayılmaz.
         let isPast = { (d: Date) in d.timeIntervalSinceReferenceDate > 0 && d <= now.addingTimeInterval(60) }
-        let isInHome = { (p: String) in p.hasPrefix(prefix) && !p.split(separator: "/").contains("..") }
+        let isInHome = { (p: String) in roots.contains(where: p.hasPrefix) && !p.split(separator: "/").contains("..") }
         guard !categories.isEmpty || home != nil,
               Set(categories.map(\.category)).count == categories.count, categories.allSatisfy({ isPast($0.date) }),
               Set(items.map(\.path)).count == items.count,

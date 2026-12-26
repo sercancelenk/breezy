@@ -56,10 +56,12 @@ Breezy üç şeye odaklanır:
 ## Özellikler
 - **Akıllı tarama:** Önbellekler, loglar, Homebrew, Xcode, geliştirici çıktıları (`node_modules`, `target`, `build`, `.next`, `Pods`…), Gradle, Cargo ve npm gibi araçların ortak önbellekleri, iPhone/iPad yedekleri ve İndirilenler'deki kurulum dosyaları. Yalnızca güvenli olduğu bilinenler önerilir.
 - **Gerçek proje yaşı:** Bir projenin çıktısı, projenin tamamında (kaynak kodu, git ve IDE izleri dahil) uzun süredir hiçbir dosya değişmediyse önerilir. Kartta kaç gündür değişmediği yazar.
+- **Ana sayfa:** Diskin bir manzara olarak çizilir; her parçanın genişliği gerçek boyutudur. Altında tek dokunuşla tarama kısayolları, en çok yer kaplayanlar, kararını bekleyenler, son temizlik ve durum kutuları vardır.
+- **Son tarama hatırlanır:** Uygulamayı yeniden açınca önceki sonuçlar tarihiyle görünür. Yalnızca bilgidir; temizlemek için yeniden taranır.
 - **Gerçek disk durumu:** Boş alan, dosyaların, temizlenebilir alan ve macOS'in gerektiğinde açabileceği alan ayrı ayrı gösterilir. Çöp Kutusu boşaltılınca gerçek fark söylenir.
 - **Belgeler, Masaüstü, İndirilenler ve Büyük dosyalar:** Ev klasörü tek geçişte ölçülür; her klasör içindeki her şeyin toplamını gösterir (`du` ile aynı). Klasörü tek satırda sil ya da açıp içinden seç. "90 günden eski" ve "1 yıldır değişmemiş" öğeler ayrı listelenir.
    Büyük dosyalar sayfasında eşik 100 MB / 500 MB / **1 GB** / 5 GB. Hiçbiri kendiliğinden seçilmez; Fotoğraf kitaplığı, video kitaplığı ve git deposunun içi bölünmez.
-- **Gruplu kenar çubuğu:** Kategoriler *Sistem ve uygulamalar*, *Geliştirici*, *Dosyalarım* ve *Araçlar* altında toplanır. Genel taramadan sonra üstte kategori başına bulunan alan hap'leri görünür.
+- **Gruplu kenar çubuğu:** Sayfalar *Dosyalarım*, *Temizlenebilir* ve *Araçlar* altında toplanır; her satırda ölçülen boyut yazar.
 - **Kategori bazlı tarama:** Kenar çubuğunda bir kategori seç → **"Bu kategoriyi tara"**; diğer sonuçlar ve seçimler korunur.
 - **Son temizlikler ve geri alma:** Taşınanlar listelenir ve tek düğmeyle eski yerine konur; orada başka bir öğe varsa üzerine yazılmaz.
 - **Disk dolu uyarısı:** Disk doluluğu %70'e ulaşırsa macOS bildirimi gönderir. Günde 3 kez (09:00, 14:00, 20:00) bir LaunchAgent kontrol eder, uygulama kapalıyken de çalışır. Tarama yapmaz, yalnızca sistemin toplam/kullanılan alan değerini okur.
@@ -67,7 +69,7 @@ Breezy üç şeye odaklanır:
 - **"Silersen ne olur?" analizi:** Her bulguda geri gelme durumu (kendiliğinden / komutla / geri gelmez), risk ve açıklama. Bilinen uygulamalar için (JetBrains, Chrome, Spotify, Playwright, CocoaPods…) uygulamaya özel notlar.
 - **AI danışmanı (isteğe bağlı):** Toplu iyileştirme veya her kartta **"AI'a sor"**. Anthropic, OpenAI uyumlu (Ollama, LiteLLM, Azure…) veya şirket içi özel HTTP LLM.
 - **Güvenli temizlik:** Onay ekranı tam yolu, dosya sayısını ve uyarıları gösterir. Her öğe taşınmadan hemen önce yeniden sınanır: değişmişse, uygulaması açıksa ya da içinde korunan bir yer varsa nedeni yazılarak atlanır. iCloud ile eşitlenenler ayrı onay ister.
-- **Modern arayüz:** Slack'ten esinlenen düzen; açık ve koyu mod (Ayarlar → Görünüm: Sistem / Açık / Koyu).
+- **Ufuk görünümü:** Gökyüzü, tepeler ve deniz renkleri; açık ve koyu mod (Ayarlar → Görünüm: Sistem / Açık / Koyu).
 
 ## Nasıl çalışır?
 ```
@@ -87,7 +89,7 @@ Bu bölümdeki her taahhüt kodda doğrulanabilir.
 |---|---|
 | AI kapalıyken **ağ bağlantısı yok** (yalnızca senin başlattığın "Bağlantıyı test et" bir "ping" isteği gönderir). Ağa yalnızca `AI` modülündeki `URLSessionHTTPClient` çıkar; başka hiçbir modül `URLSession` kullanmaz. Telemetri, analitik, hesap yok. | `Sources/AI/AIProvider.swift` |
 | AI'a yalnızca **gizlenmiş yol (`~/…`), boyut (MB), kategori, yaş (gün), kural güveni/gerekçesi/etkisi** gider. | `Sources/AI/AIPrompt.swift` |
-| **Dosyalarının içeriği okunmaz.** Yalnızca ad, yer, boyut, tarih ve klasör listesi gibi bilgilere bakılır; bir işaret dosyasının var olup olmadığı sorulur, içi açılmaz. Breezy'nin okuduğu tek dosyalar kendi ayarları ve temizlik geçmişidir. Kaynak koda dosya okuyan bir çağrı eklenirse test düşer. | `Tests/CleanerCoreTests/PrivacyPromiseTests.swift` |
+| **Dosyalarının içeriği okunmaz.** Yalnızca ad, yer, boyut, tarih ve klasör listesi gibi bilgilere bakılır; bir işaret dosyasının var olup olmadığı sorulur, içi açılmaz. Breezy'nin okuduğu tek dosyalar kendi ayarları, temizlik geçmişi ve son taramasının özetidir (yol, boyut, tarih ve kategori; yalnızca senin okuyabildiğin bir dosyada, Mac'inde). Kaynak koda dosya okuyan bir çağrı eklenirse test düşer. | `Tests/CleanerCoreTests/PrivacyPromiseTests.swift` |
 | Gönderilecek metin **önizlenir ve sen onaylamadan gitmez**; önizleme gönderilen **metnin** (sistem + kullanıcı prompt'u) birebir aynısıdır; model adı, `max_tokens` gibi istek parametreleri ve ekstra başlıklar önizlemede yer almaz. | `AIPrompt.preview`, `Sheets.swift` |
 | **API key yalnızca macOS Keychain'de** (`CleanerApp.ai`). Ayar dosyasında, loglarda ya da hata metinlerinde yer almaz. "Ekstra header'lar" ve gövde şablonu ayar dosyasında düz metin saklanır; bu yüzden `Authorization`, `x-api-key` gibi kimlik başlıkları kabul edilmez. Sorgu-parametresi kimlik doğrulaması anahtarı URL'ye koyar; mümkünse Bearer/başlık kullan. | `Sources/Preferences/SecretStore.swift` |
 | **Kalıcı silme yok.** Yalnızca `NSWorkspace.recycle` (Çöp Kutusu). | `Sources/Cleaning/` |

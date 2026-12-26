@@ -51,6 +51,12 @@ Kullanıcı uygulamayı açar, "Tara" der. Uygulama kategoriler halinde önerile
 - **Dosya içeriği okunmaz:** `PrivacyPromiseTests` korur.
 - iOS simülatörleri dışarıda: dosya silerek değil Xcode'un komutuyla temizlenmeli, ayrı karar ister.
 
+### 1.2 ile gelenler
+- **Ana sayfa ("Ufuk"):** `LandscapeView` diski çizer; genişlikler baytla tam orantılıdır, sığmayan etiketler altta listelenir. `DiskPart.split` parçaları her zaman diskin toplamına tamamlar; ölçülmeyen yer tahmin edilmez, "Kullanılan" altında kalır.
+- **Son tarama** (`LastScan`): Breezy'nin kendi klasöründe, yalnızca kullanıcının okuyabildiği `last-scan.json`. Yol, boyut, tarih ve kategori tutar. Eksik, bozuk ya da başka sürümden dosya "Taranmadı" demektir. Bu özetten bulgu, seçim ya da temizlik üretilmez.
+- **Güvenle temizle:** seçimi önerilenlerle değiştirip aynı onay ekranını açar; geçit ve son kontrol değişmez.
+- **Renkler:** `Tone` açık ve koyu değeri birlikte taşır, okunurluk testte ölçülür.
+
 Not: Çöp Kutusu içeriği v1 kurallarında yoktur. Zaten Çöp Kutusu'ndaki bir öğeyi "Çöp Kutusu'na taşımak" anlamsızdır ve kalıcı silme v1 kapsamı dışındadır. Rapor, alanın gerçekte Çöp Kutusu boşaltılınca açılacağını kullanıcıya söyler ve Çöp Kutusu'nu Finder'da açan bir buton sunar.
 
 ## AI katmanı

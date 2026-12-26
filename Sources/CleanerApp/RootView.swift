@@ -61,18 +61,18 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             switch filter {
             case .home:
-                HomePage(hasFDA: hasFDA, open: { filter = $0 }, clean: cleanSafely) { banners }
+                HomePage(hasFDA: hasFDA, show: { filter = $0 }, clean: cleanSafely) { banners }
             case .apps: RunningAppsView()
             case .history: HistoryPage()
             case .folder, .large:
                 if case .files(let folder) = scope {
-                    FilesPage(folder: folder, hasFDA: hasFDA, askAI: askAI) { banners.padding(.horizontal, 24) }.id(folder)
+                    FilesPage(folder: folder, hasFDA: hasFDA, askAI: askAI) { spacedBanners }.id(folder)
                     composer.padding(.horizontal, 24).padding(.bottom, 18)
                 }
             case .cleanable, .category:
                 VStack(spacing: 0) {
                     hero
-                    banners.padding(.horizontal, 24)
+                    spacedBanners
                     content
                 }
                 if showComposer { composer.padding(.horizontal, 24).padding(.bottom, 18) }
@@ -124,61 +124,63 @@ struct RootView: View {
 
     // MARK: Bantlar
 
+    private var spacedBanners: some View {
+        VStack(spacing: 6) { banners }.padding(.horizontal, 24).padding(.top, 12)
+    }
+
+    /// Kapsayıcısız: hiçbiri yokken ana sayfada boşluk bırakmaz.
     @ViewBuilder private var banners: some View {
-        VStack(spacing: 6) {
-            if let notice = model.settingsNotice {
-                banner(icon: "gearshape.fill", tint: Theme.warning, text: notice) {
-                    Button("Tamam") { model.acknowledgeSettingsNotice() }.buttonStyle(SoftButtonStyle())
+        if let notice = model.settingsNotice {
+            banner(icon: "gearshape.fill", tint: Theme.warning, text: notice) {
+                Button("Tamam") { model.acknowledgeSettingsNotice() }.buttonStyle(SoftButtonStyle())
+            }
+        }
+        if !hasFDA {
+            banner(icon: "lock.shield.fill", tint: Theme.warning,
+                   text: "Tam Disk Erişimi verilmedi; bazı klasörler taranamayabilir. " + Promise.line) {
+                Button("Ayarları aç") { HomePage<EmptyView>.openPrivacySettings() }.buttonStyle(SoftButtonStyle())
+            }
+        }
+        if !model.scanningCategories.isEmpty {
+            let names = FindingCategory.allCases.filter(model.scanningCategories.contains).map(\.title)
+            banner(icon: "magnifyingglass", tint: Theme.accent, text: "\(names.joined(separator: ", ")) taranıyor…") {
+                ProgressView().controlSize(.small).fixedSize()
+                Button("İptal") { model.cancelCategoryScan() }.buttonStyle(SoftButtonStyle())
+            }
+        }
+        if filter == .cleanable, !visible.isEmpty, model.summary(.overview).isSaved {
+            banner(icon: "clock", tint: Theme.accent, text: "Bazı kategoriler bu açılışta taranmadı; toplamda önceki taramadaki boyutlarıyla duruyorlar.") {
+                Button("Yeniden tara") { model.startScan() }.buttonStyle(SoftButtonStyle()).disabled(busy)
+            }
+        }
+        if !model.settings.aiEnabled, model.settings.activeProfile != nil {
+            banner(icon: "sparkles", tint: Theme.accent, text: "AI profilin hazır ama AI desteği kapalı.") {
+                Button("AI'yı aç") { model.settings.aiEnabled = true; model.saveSettings() }
+                    .buttonStyle(SoftButtonStyle())
+            }
+        }
+        if let status = model.aiStatus {
+            banner(icon: "sparkles", tint: Theme.accent, text: status) { EmptyView() }
+        }
+        // Ana sayfa sonucu manzaranın üstünde söyler; burada yalnızca yerinde kalanlar için durur.
+        if model.phase == .done, let r = model.report, filter != .home || !r.failures.isEmpty || r.trashed.isEmpty {
+            banner(icon: r.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                   tint: r.failures.isEmpty ? Theme.good : Theme.warning, text: Self.outcome(r)) {
+                if !r.failures.isEmpty {
+                    Button("Nedenleri gör") { showFailures = true }.buttonStyle(SoftButtonStyle())
+                        .popover(isPresented: $showFailures) { FailureList(failures: r.failures) }
                 }
-            }
-            if !hasFDA {
-                banner(icon: "lock.shield.fill", tint: Theme.warning,
-                       text: "Tam Disk Erişimi verilmedi; bazı klasörler taranamayabilir. " + Promise.line) {
-                    Button("Ayarları aç") { HomePage<EmptyView>.openPrivacySettings() }.buttonStyle(SoftButtonStyle())
-                }
-            }
-            if !model.scanningCategories.isEmpty {
-                let names = FindingCategory.allCases.filter(model.scanningCategories.contains).map(\.title)
-                banner(icon: "magnifyingglass", tint: Theme.accent, text: "\(names.joined(separator: ", ")) taranıyor…") {
-                    ProgressView().controlSize(.small).fixedSize()
-                    Button("İptal") { model.cancelCategoryScan() }.buttonStyle(SoftButtonStyle())
-                }
-            }
-            if filter == .cleanable, !visible.isEmpty, model.summary(.overview).isSaved {
-                banner(icon: "clock", tint: Theme.accent, text: "Bazı kategoriler bu açılışta taranmadı; toplamda önceki taramadaki boyutlarıyla duruyorlar.") {
-                    Button("Yeniden tara") { model.startScan() }.buttonStyle(SoftButtonStyle()).disabled(busy)
-                }
-            }
-            if !model.settings.aiEnabled, model.settings.activeProfile != nil {
-                banner(icon: "sparkles", tint: Theme.accent, text: "AI profilin hazır ama AI desteği kapalı.") {
-                    Button("AI'yı aç") { model.settings.aiEnabled = true; model.saveSettings() }
-                        .buttonStyle(SoftButtonStyle())
-                }
-            }
-            if let status = model.aiStatus {
-                banner(icon: "sparkles", tint: Theme.accent, text: status) { EmptyView() }
-            }
-            // Ana sayfa sonucu manzaranın üstünde söyler; burada yalnızca yerinde kalanlar için durur.
-            if model.phase == .done, let r = model.report, filter != .home || !r.failures.isEmpty || r.trashed.isEmpty {
-                banner(icon: r.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                       tint: r.failures.isEmpty ? Theme.good : Theme.warning, text: Self.outcome(r)) {
-                    if !r.failures.isEmpty {
-                        Button("Nedenleri gör") { showFailures = true }.buttonStyle(SoftButtonStyle())
-                            .popover(isPresented: $showFailures) { FailureList(failures: r.failures) }
-                    }
-                    if !r.trashed.isEmpty {
-                        Button("Geri al") { filter = .history }.buttonStyle(SoftButtonStyle())
-                        Button("Çöp Kutusu'nu aç") { HomePage<EmptyView>.openTrash() }.buttonStyle(SoftButtonStyle())
-                    }
-                }
-            }
-            if let gain = model.gain {
-                banner(icon: "sparkles", tint: Theme.good, text: Self.text(gain)) {
-                    Button("Tamam") { model.dismissGain() }.buttonStyle(SoftButtonStyle())
+                if !r.trashed.isEmpty {
+                    Button("Geri al") { filter = .history }.buttonStyle(SoftButtonStyle())
+                    Button("Çöp Kutusu'nu aç") { HomePage<EmptyView>.openTrash() }.buttonStyle(SoftButtonStyle())
                 }
             }
         }
-        .padding(.top, filter == .home ? 0 : 12)
+        if let gain = model.gain {
+            banner(icon: "sparkles", tint: Theme.good, text: Self.text(gain)) {
+                Button("Tamam") { model.dismissGain() }.buttonStyle(SoftButtonStyle())
+            }
+        }
     }
 
     private static func outcome(_ r: CleanReport) -> String {
