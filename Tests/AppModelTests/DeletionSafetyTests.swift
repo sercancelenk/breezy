@@ -49,7 +49,7 @@ import Cleaning
     #expect(m.findings.count == 2)
     #expect(m.selected == [t.url.path + "/w/eski/node_modules"])
     // Tarama ile silme arasında projeye dönülürse öneri geçersizdir.
-    try t.file("w/eski/yeni.js")
+    try t.file("w/eski/src/derin/yeni.js")
     await m.clean(m.chosen())
     #expect(await trash.trashed.isEmpty)
     #expect(m.report?.failures.first?.message.contains("Taramadan sonra kullanılmış") == true)
@@ -109,7 +109,8 @@ import Cleaning
     try t.file("Downloads/kasa.dmg", bytes: 10_000); try t.setModified("Downloads/kasa.dmg", daysAgo: 60)
     let reply = #"{"content":[{"text":"[{\"i\":0,\"confidence\":\"high\",\"reason\":\"güvenli\"}]"}]}"#
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: reply))
+                          secrets: InMemorySecretStore(), home: t.url, trasher: StubTrasher(), http: StubHTTP(json: reply),
+                          dateAdded: { _ in Date().addingTimeInterval(-60 * 86_400) })
     await m.scan()
     let profile = ProviderProfile.anthropic()
     m.settings.profiles = [profile]; m.settings.activeProfileID = profile.id; m.settings.aiEnabled = true

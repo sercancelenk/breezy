@@ -87,7 +87,7 @@ public struct Cleaner: Sendable {
             return skip("\(app.name) açık; kapatıp yeniden dene.")
         }
         // Öneri projenin kullanılmamasına dayanıyordu; taramadan sonra üzerinde çalışıldıysa öneri de geçersizdir.
-        if let q = f.quiet, let newest = Activity.around(q.place).newest, newest > q.since {
+        if let q = f.quiet, Activity.hasChanged(in: q.place, since: q.since) {
             return skip("Taramadan sonra kullanılmış; yeniden tarayıp bir daha bak.")
         }
         // Kendiliğinden geri gelenler sürekli değişir; kişisel, geri gelmeyen ve hareketsiz diye önerilen öğelerde yeni içerik varsa dokunulmaz.

@@ -114,7 +114,7 @@ func anyRecentWorkInTheProjectStopsTheRecommendation(touched: String) throws {
 @Test func recentlyAddedProjectIsNotOld() throws {
     let t = try TempDir(); defer { t.remove() }
     try npm(t, "w/p")
-    let f = try #require(scan(t, added: { _ in Date().addingTimeInterval(-2 * 86_400) }).first)
+    let f = try #require(scan(t, added: { _ in Date().addingTimeInterval(-2.5 * 86_400) }).first)
     #expect(f.verdict.reason?.contains("2 gün önce eklenmiş") == true)
 }
 
@@ -132,11 +132,12 @@ func anyRecentWorkInTheProjectStopsTheRecommendation(touched: String) throws {
     #expect(recommended(scan(t2, roots: ["kod"])) == ["a/node_modules"])
 }
 
-/// Hariç tutulan klasör listelenmez ama tarihi projeye sayılır.
-@Test func excludedFolderStillCountsAsActivity() throws {
+/// İçine bakılmayan klasörü olan projenin yaşı kanıtlanmış sayılmaz: hariç tutulan ya da atlanan yerde çalışılmış olabilir.
+@Test(arguments: ["ozel/alt/bugun.txt", "Library/src/x.swift", "dist/Uygulama.app/Contents/x"])
+func skippedFoldersMakeTheAgeUnproven(file: String) throws {
     let t = try TempDir(); defer { t.remove() }
-    try npm(t, "w/p"); try t.file("w/p/ozel/bugun.txt")
-    #expect(recommended(scan(t, excluded: ["w/p/ozel"])).isEmpty)
+    try npm(t, "w/p"); try npm(t, "w/komsu"); try t.file("w/p/" + file)
+    #expect(recommended(scan(t, excluded: ["w/p/ozel"])) == ["komsu/node_modules"])
 }
 
 // MARK: İçerik kanıtı

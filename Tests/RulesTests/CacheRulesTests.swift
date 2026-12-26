@@ -30,6 +30,15 @@ private func scan(_ t: TempDir, _ c: FindingCategory) async -> [String: Finding]
     #expect(out[".gradle/wrapper/dists"]?.verdict.reason?.contains("2 gün önce") == true)
 }
 
+@Test func unreadablePartsNeverReadAsRecentUse() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    try t.file(".npm/_cacache/a/x.bin", bytes: 9_000); try t.dir(".npm/_cacache/kilitli"); try t.age(".npm", daysAgo: 200)
+    let locked = t.url.appendingPathComponent(".npm/_cacache/kilitli").path
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+    #expect(await scan(t, .devCache)[".npm/_cacache"]?.verdict == .manual("Bazı yerleri okuyamadık; en son ne zaman kullanıldığını bilmiyoruz."))
+}
+
 @Test func homeCacheFolderIsListedPerToolAndNeverRecommended() async throws {
     let t = try TempDir(); defer { t.remove() }
     for d in ["huggingface", "uv", "pre-commit", "bilinmeyen"] { try t.file(".cache/\(d)/x.bin", bytes: 1_100_000) }

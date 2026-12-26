@@ -79,8 +79,9 @@ struct DevCacheRule: Rule {
                 if let last, let days, days >= Self.quietDays, seen?.isComplete == true {
                     quiet = Quiet(place: url, since: last)
                 } else {
-                    caution = days.map { "Yakın zamanda kullanılmış: son değişiklik \(Age.ago($0)). Silersen sonraki derleme her şeyi yeniden indirir." }
-                        ?? "En son ne zaman kullanıldığını bilmiyoruz."
+                    caution = days.flatMap { $0 < Self.quietDays ? $0 : nil }
+                        .map { "Yakın zamanda kullanılmış: son değişiklik \(Age.ago($0)). Silersen sonraki derleme her şeyi yeniden indirir." }
+                        ?? "Bazı yerleri okuyamadık; en son ne zaman kullanıldığını bilmiyoruz."
                 }
             }
             return Finding(url: url, size: size.bytes, category: .devCache, confidence: quiet == nil ? .medium : .high,

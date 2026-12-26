@@ -45,13 +45,38 @@ public struct Activity: Sendable, Equatable {
         return out
     }
 
-    /// Git'in HEAD, index ve günlük dosyaları gibi, projeyle çalışıldığını gösteren iç klasörler.
-    public static let traces = [".git", ".git/logs", ".hg", ".svn", ".idea", ".vscode"]
+    /// Projeyle çalışıldığını gösteren iç klasörler. Bütün içerikleri değil, HEAD, index ve günlük gibi üstteki dosyaları sorulur:
+    /// git'in arka plandaki bakımı kullanım sayılmaz.
+    public static func isTrace(_ name: String) -> Bool { [".git", ".hg", ".svn", ".idea", ".vscode"].contains(name) }
 
-    /// Projenin hızlı bakışı: kendi dosyaları ve çalışma izleri. Silmeden hemen önce yeniden sorulur.
-    public static func around(_ project: URL) -> Activity {
-        var out = look(at: project)
-        for t in traces { out.add(look(at: project.appendingPathComponent(t, isDirectory: true))) }
+    public static func trace(at dir: URL) -> Activity {
+        var out = look(at: dir)
+        if dir.lastPathComponent == ".git" { out.add(look(at: dir.appendingPathComponent("logs", isDirectory: true))) }
         return out
+    }
+
+    /// Bu tarihten sonra değişen bir dosya ya da okunamayan bir yer var mı? İlk bulguda durur.
+    public static func hasChanged(in place: URL, since: Date) -> Bool {
+        var argv: [UnsafeMutablePointer<CChar>?] = [strdup(place.path), nil]
+        defer { free(argv[0]) }
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return true }
+        defer { fts_close(fts) }
+        func isNewer(_ a: Activity) -> Bool { !a.isComplete || a.newest.map { $0 > since } ?? false }
+        while let ent = fts_read(fts) {
+            switch Int32(ent.pointee.fts_info) {
+            case FTS_F:
+                guard let st = ent.pointee.fts_statp, strcmp(entryName(ent), FinderView.name) != 0 else { continue }
+                var one = Activity()
+                one.add(st.pointee)
+                if isNewer(one) { return true }
+            case FTS_D:
+                guard entryName(ent)[0] == 46, isTrace(String(cString: entryName(ent))) else { continue }
+                fts_set(fts, ent, FTS_SKIP)
+                if isNewer(trace(at: URL(fileURLWithPath: String(cString: ent.pointee.fts_path), isDirectory: true))) { return true }
+            case FTS_DNR, FTS_ERR, FTS_NS: return true
+            default: break
+            }
+        }
+        return false
     }
 }

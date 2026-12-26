@@ -8,11 +8,11 @@ private enum FileReads {
         #"NSData\b"#, #"\bmmap\("#, #"(?<![\w.])(f|fd|fre)?open(at)?\("#, #"\.resourceBytes"#, #"AsyncBytes"#, #"byReferencing"#,
         #"NSAttributedString\(url"#, #"CGDataProvider"#, #"CGImageSource"#, #"\bAV(URL)?Asset"#, #"PDFDocument"#, #"QLThumbnail"#, #"QuickLook"#,
         #"NSMetadata"#, #"\bMDItem"#, #"icon\(forFile"#, #"\bBundle\((url|path)"#, #"NSFileCoordinator"#, #"copyItem"#, #"\bcopyfile"#,
-        #"getxattr"#, #"(?<!\w)Process\(\)"#,
+        #"getxattr"#, #"(?<!\w)Process(\(\)|\.run)"#, #"\bpopen\("#, #"posix_spawn"#, #"contentsEqual"#, #"thumbnail"#, #"\.(data|download|bytes)\(from:"#,
     ]
 
     static func found(in code: String) -> [String] {
-        code.split(separator: "\n").map { $0.components(separatedBy: "//")[0] }.filter { line in
+        code.split(separator: "\n").map { $0.replacingOccurrences(of: #"(?<!:)//.*"#, with: "", options: .regularExpression) }.filter { line in
             patterns.contains { line.range(of: $0, options: .regularExpression) != nil }
         }.map { $0.trimmingCharacters(in: .whitespaces) }
     }
@@ -38,7 +38,8 @@ private let ownFiles = [
 
 @Test func fileReadingCallsAreRecognised() {
     for line in ["let d = try Data(contentsOf: url)", "String(contentsOfFile: p)", "FileHandle(forReadingAtPath: p)", "let fd = open(path, O_RDONLY)",
-                 "fopen(path, \"r\")", "NSWorkspace.shared.icon(forFile: p)", "fm.contents(atPath: p)", "let p = Process()"] {
+                 "fopen(path, \"r\")", "NSWorkspace.shared.icon(forFile: p)", "fm.contents(atPath: p)", "let p = Process()",
+                 "let u = URL(string: \"https://x\")!; let d = try Data(contentsOf: f)", "try Process.run(cat, arguments: [p])"] {
         #expect(FileReads.found(in: line).count == 1, "\(line)")
     }
     for line in ["fm.contentsOfDirectory(at: url)", "NSWorkspace.shared.open(url)", "fts_open(&argv, 0, nil)", "// Data(contentsOf: url)", "openApps()"] {

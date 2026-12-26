@@ -83,6 +83,9 @@ import TestSupport
         return loaded.scanRoots.map { URL(fileURLWithPath: $0).lastPathComponent }
     }
     #expect(try Set(roots(["Projects", "Documents"])) == ["Projects", "Documents", "IdeaProjects"])
+    // Sonradan açılan klasör, eklenen kökleri düşürmez.
+    try t.dir("dev")
+    #expect(Set(store.load(home: t.url).scanRoots.map { URL(fileURLWithPath: $0).lastPathComponent }) == ["Projects", "Documents", "IdeaProjects"])
     #expect(try roots(["Projects"]) == ["Projects"])
     // Yeni sürümde çıkarılan kök geri gelmez.
     var mine = store.load(home: t.url)

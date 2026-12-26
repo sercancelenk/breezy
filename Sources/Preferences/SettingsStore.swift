@@ -124,7 +124,12 @@ public struct SettingsStore: Sendable {
             let exists = FileManager.default.fileExists(atPath: fileURL.path)
             return (.defaults(home: home), exists ? Damage(backup: nil, exclusionsIntact: false) : nil)
         }
-        if let decoded = try? JSONDecoder().decode(SettingsData.self, from: data) { return (decoded.upgraded(home: home), nil) }
+        if let decoded = try? JSONDecoder().decode(SettingsData.self, from: data) {
+            let current = decoded.upgraded(home: home)
+            // Bir kez yazılır; sonradan açılan bir klasör listeyi eski haline döndüremez.
+            if current != decoded { try? save(current) }
+            return (current, nil)
+        }
         let copy = fileURL.deletingPathExtension().appendingPathExtension("bozuk-\(UUID().uuidString.prefix(8)).json")
         let saved = (try? data.write(to: copy, options: .withoutOverwriting)) != nil
         let rescued = SettingsData.salvage(from: data, home: home)

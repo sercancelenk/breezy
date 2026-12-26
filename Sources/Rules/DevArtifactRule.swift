@@ -118,8 +118,8 @@ struct DevArtifactRule: Rule {
                 let name = url.lastPathComponent
                 if Self.isSkipped(name) || excluded.contains(PathKey.foldName(path)) {
                     fts_set(fts, ent, FTS_SKIP)
-                    note(Activity.look(at: url))
-                    if name == ".git" { note(Activity.look(at: url.appendingPathComponent("logs", isDirectory: true))) }
+                    // Çalışma izi olmayan atlanmış klasörün içine bakılmaz; orada çalışılmış olabilir.
+                    note(Activity.isTrace(name) ? Activity.trace(at: url) : Self.unknown)
                     continue
                 }
                 guard let c = candidate(url, name, cancel) else {
