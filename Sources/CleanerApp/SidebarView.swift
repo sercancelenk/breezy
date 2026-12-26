@@ -150,7 +150,7 @@ struct SidebarView: View {
                     Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(Theme.mint)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Verilerin bu Mac'ten çıkmaz").font(.system(size: 12, weight: .semibold))
-                        Text("Gizlilik ve güvenlik").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                        Text("Dosyalarının içeriği okunmaz").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
                     }
                     Spacer()
                 }
