@@ -86,7 +86,7 @@ private struct SiteTree: TreeScanning {
     }
 
     static let caches: [String: Double] = [
-        "JetBrains": 3.1, "com.google.Chrome": 2.3, "CocoaPods": 1.9, "com.spotify.client": 1.7, "Homebrew": 1.4, "ms-playwright": 1.3,
+        "JetBrains/IntelliJIdea2026.2": 3.1, "com.google.Chrome": 2.3, "CocoaPods": 1.9, "com.spotify.client": 1.7, "Homebrew": 1.4, "ms-playwright": 1.3,
         "com.apple.dt.Xcode": 0.6, "com.ornek.notlar": 0.4,
     ]
     /// Kuralların bulacağı öğeler ve ağaçtakiyle aynı boyutları.

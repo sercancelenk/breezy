@@ -57,3 +57,15 @@ private func scan(_ t: TempDir, _ c: FindingCategory) async -> [String: Finding]
     #expect(Set(out.filter { $0.value.verdict == .recommended }.keys) == Set(caches + [slack]))
     #expect(out.values.allSatisfy { !$0.isBlocked })
 }
+
+@Test func oldJetBrainsVersionsAreListedSeparatelyButNeverRecommended() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    for d in ["IntelliJIdea2024.1", "IntelliJIdea2026.10", "IntelliJIdea2026.2", "PyCharm2025.3", "Toolbox"] {
+        try t.file("Library/Caches/JetBrains/\(d)/x.bin", bytes: 9_000)
+    }
+    let out = await scan(t, .cache)
+    func reason(_ n: String) -> String { out["Library/Caches/JetBrains/" + n]?.reason ?? "yok" }
+    #expect(out.count == 5 && out.values.allSatisfy { $0.verdict == .manual("Silinirse geri gelmez.") })
+    #expect(reason("IntelliJIdea2024.1").contains("IntelliJIdea 2026.10 de var") && reason("IntelliJIdea2026.2").contains("Eski sürümden"))
+    #expect(!reason("IntelliJIdea2026.10").contains("Eski") && !reason("PyCharm2025.3").contains("Eski") && !reason("Toolbox").contains("Eski"))
+}

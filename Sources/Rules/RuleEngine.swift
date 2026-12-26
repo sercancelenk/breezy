@@ -16,10 +16,10 @@ public struct RuleEngine: Sendable {
     public static func standard() -> RuleEngine {
         RuleEngine(rules: [
             backupRule, InstallersRule(),
-            ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew"],
+            ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew", "JetBrains"],
                          confidence: .high, reason: "Uygulama önbelleği; uygulama yeniden oluşturur",
                          impact: .genericCache, known: KnownApps.impact(forCacheAt:)),
-            AppCacheRule(),
+            JetBrainsRule(), AppCacheRule(),
             ChildrenRule(category: .logs, relativeDirectory: "Library/Logs", excluding: [],
                          confidence: .high, reason: "Log dosyaları",
                          impact: Impact(regeneration: .automatic, risk: .minimal,

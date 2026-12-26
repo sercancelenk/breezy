@@ -42,3 +42,39 @@ struct AppCacheRule: Rule {
                         lastModified: size.newest, impact: impact, fileCount: size.files, newest: size.newest)]
     }
 }
+
+/// JetBrains IDE'lerinin sürüm klasörleri. Yerel geçmiş de burada olduğundan hiçbiri önerilmez;
+/// ama yenisi kurulmuş eski sürüm ayrı görünür ve elle seçilebilir.
+struct JetBrainsRule: Rule {
+    var categories: Set<FindingCategory> { [.cache] }
+
+    func scan(_ context: RuleContext) -> [Finding] {
+        let dir = context.home.appendingPathComponent("Library/Caches/JetBrains", isDirectory: true)
+        let children = context.log.children(of: dir, .cache)
+        var newest: [String: String] = [:]
+        for (product, version) in children.compactMap({ Self.parse($0.lastPathComponent) }) {
+            if let v = newest[product], v.compare(version, options: .numeric) != .orderedAscending { continue }
+            newest[product] = version
+        }
+        let latest = newest
+        return Parallel.map(children) { url, cancel in
+            let size = DirectorySizer.measure(url, cancel: cancel)
+            context.log.record(size, .cache)
+            guard size.bytes > 0 else { return [] }
+            var reason = "IDE önbelleği; yerel geçmişi de tutuyor"
+            if let (product, version) = Self.parse(url.lastPathComponent), let last = latest[product], last != version {
+                reason = "Eski sürümden kalma: \(product) \(last) de var. Yerel geçmişi de tutuyor"
+            }
+            return [Finding(url: url, size: size.bytes, category: .cache, confidence: .high, reason: reason, lastModified: size.newest,
+                            impact: KnownApps.ide, fileCount: size.files, newest: size.newest)]
+        }
+    }
+
+    /// `IntelliJIdea2026.2` → (IntelliJIdea, 2026.2); JetBrains "Directories used by the IDE".
+    static func parse(_ name: String) -> (product: String, version: String)? {
+        guard let start = name.firstIndex(where: \.isNumber), start != name.startIndex else { return nil }
+        let version = name[start...]
+        guard version.split(separator: ".").count == 2, version.allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+        return (String(name[..<start]), String(version))
+    }
+}
