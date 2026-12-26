@@ -219,7 +219,7 @@ struct PrivacySheet: View {
         ("lock.shield.fill", "Verilerin bu Mac'ten çıkmaz",
          "Varsayılan olarak uygulama ağa hiç bağlanmaz. Tarama, analiz ve temizlik tamamen yerelde yapılır. Hesap, telemetri ya da analitik yoktur."),
         ("eye.slash.fill", "Dosya içeriği asla okunmaz",
-         "Uygulama yalnızca ad, yer, boyut ve tarih gibi bilgilere bakar; dosyalarının içi açılmaz. Okuduğu tek dosyalar kendi ayarları ve temizlik geçmişidir. Bunu her değişiklikte çalışan bir test korur."),
+         "Uygulama yalnızca ad, yer, boyut ve tarih gibi bilgilere bakar; dosyalarının içi açılmaz. Okuduğu tek dosyalar kendi ayarları, temizlik geçmişi ve son taramasının özetidir (yol, boyut, tarih ve kategori). Bunu her değişiklikte çalışan bir test korur."),
         ("sparkles", "AI isteğe bağlı ve senin onayınla",
          "AI kapalıyken hiçbir şey gönderilmez. Açık olsa bile yalnızca gizlenmiş yol (~/…), boyut ve yaş gider; gönderilecek metin her seferinde önce gösterilir ve sen onaylamadan gitmez. Yerel bir model (örn. Ollama) kullanırsan hiçbir şey Mac'inden çıkmaz."),
         ("key.fill", "API key yalnızca Keychain'de",
