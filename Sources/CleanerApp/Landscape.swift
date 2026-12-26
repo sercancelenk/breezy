@@ -61,7 +61,8 @@ struct LandscapeLayout: Equatable {
     }
 
     /// Parçanın dolgusu. Yüzey komşusuyla kesintisiz birleşir; kenarlar yine de tam sayının olduğu yerdedir.
-    func shape(at index: Int, height: CGFloat) -> Path {
+    /// `underlap`: sıradaki parçanın altında kalan pay; çizimde aradan ince bir çizgi görünmesin diye.
+    func shape(at index: Int, height: CGFloat, underlap: CGFloat = 0) -> Path {
         let piece = pieces[index]
         let start = index == 0 ? nil : Self.edge(pieces, index - 1, width)
         var path = Path()
@@ -71,7 +72,10 @@ struct LandscapeLayout: Equatable {
             let x = piece.x + piece.width * CGFloat(i) / CGFloat(steps)
             path.addLine(to: CGPoint(x: x, y: height * (1 - Self.height(piece, at: x, from: start, width))))
         }
-        path.addLine(to: CGPoint(x: piece.x + piece.width, y: height))
+        if underlap > 0, index < pieces.count - 1, let top = path.currentPoint {
+            path.addLine(to: CGPoint(x: top.x + underlap, y: top.y))
+        }
+        path.addLine(to: CGPoint(x: path.currentPoint?.x ?? piece.x, y: height))
         path.closeSubpath()
         return path
     }
@@ -117,7 +121,7 @@ struct LandscapeView: View {
             Canvas { context, size in
                 context.fill(Self.farHills(size), with: .color(Ufuk.farHills.color))
                 for i in layout.pieces.indices {
-                    context.fill(layout.shape(at: i, height: size.height), with: .color(Ufuk.fill(layout.pieces[i].part.kind).color))
+                    context.fill(layout.shape(at: i, height: size.height, underlap: 1), with: .color(Ufuk.fill(layout.pieces[i].part.kind).color))
                 }
             }
             .accessibilityHidden(true)
@@ -189,7 +193,8 @@ private struct LandscapeLegend: View {
             ForEach(outside) { p in
                 let kind = p.part.kind
                 let label = HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 3).fill(Ufuk.fill(kind).color).frame(width: 10, height: 10)
+                    RoundedRectangle(cornerRadius: 3).fill(Ufuk.fill(kind).color)
+                        .strokeBorder(Ufuk.dim.color, lineWidth: 1).frame(width: 11, height: 11)
                     Text(kind.title)
                     Text(p.part.sizeText).fontWeight(.semibold).monospacedDigit()
                 }
