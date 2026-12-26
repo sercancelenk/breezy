@@ -24,10 +24,9 @@ struct CleanerMain: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            MainWindow()
                 .environment(model)
                 .environment(apps)
-                .frame(minWidth: 1040, minHeight: 740)
                 .tint(Theme.accent)
                 .preferredColorScheme(model.settings.appearance.colorScheme)
         }

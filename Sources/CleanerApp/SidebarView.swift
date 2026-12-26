@@ -26,13 +26,14 @@ enum SidebarFilter: Hashable {
 struct SidebarView: View {
     @Environment(ScanViewModel.self) private var model
     @Environment(AppsMonitor.self) private var apps
+    @Environment(\.isFullScreen) private var isFullScreen
     @Binding var filter: SidebarFilter
     let hasFDA: Bool
     @State private var showPrivacy = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            brand.padding(.top, 42).padding(.bottom, 10)
+            brand.padding(.top, isFullScreen ? 16 : 42).padding(.bottom, 10)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 1) {
