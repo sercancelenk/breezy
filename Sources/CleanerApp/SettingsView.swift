@@ -118,11 +118,11 @@ struct PathListEditor: View {
         Section(title) {
             ForEach(paths, id: \.self) { p in
                 HStack {
-                    Image(systemName: "folder.fill").foregroundStyle(Theme.violet)
+                    Image(systemName: "folder.fill").foregroundStyle(Theme.accent)
                     Text(p).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button { paths.removeAll { $0 == p } } label: { Image(systemName: "minus.circle.fill") }
-                        .buttonStyle(.borderless).foregroundStyle(Theme.coral)
+                        .buttonStyle(.borderless).foregroundStyle(Theme.danger)
                 }
             }
             Button {

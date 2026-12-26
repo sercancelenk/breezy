@@ -18,8 +18,8 @@ struct ConfirmSheet: View {
         let run = model.dryRun(items), moving = run.movable(includingSynced: acceptsSync)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "trash.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 42, height: 42).background(Theme.aurora, in: Circle())
+                Image(systemName: "trash.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 42, height: 42).background(Theme.accent, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Çöp Kutusu'na taşı").font(.system(size: 20, weight: .bold))
                     Text("\(moving.count) öğe • \(Format.bytes(moving.reduce(0) { $0 + $1.size }))")
@@ -58,7 +58,7 @@ struct ConfirmSheet: View {
                     dismiss()
                     Task { await model.clean(items, includingSynced: acceptsSync) }
                 }
-                .buttonStyle(AuroraButtonStyle())
+                .buttonStyle(PrimaryButtonStyle())
                 .keyboardShortcut(.defaultAction)
                 .disabled(moving.isEmpty || !model.canClean)
             }
@@ -92,7 +92,7 @@ private extension ConfirmSheet {
     func row(_ f: Finding) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: f.isBlocked ? "lock.fill" : Self.isRisky(f) ? "exclamationmark.triangle.fill" : f.category.symbol)
-                .foregroundStyle(f.isBlocked ? Theme.textSecondary : Self.isRisky(f) ? f.impact.tint : f.category.tint).frame(width: 18)
+                .foregroundStyle(f.isBlocked ? Theme.textSecondary : Self.isRisky(f) ? f.impact.tint : Theme.accent).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text((f.url.path as NSString).abbreviatingWithTildeInPath).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                 let notes = (f.blockReason.map { [$0] } ?? []) + f.warnings
@@ -126,8 +126,8 @@ struct AIPreviewSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "sparkles").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 42, height: 42).background(Theme.aurora, in: Circle())
+                Image(systemName: "sparkles").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 42, height: 42).background(Theme.accent, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(stage == .answered ? "AI görüşü" : "AI'a gönderilecek veri")
                         .font(.system(size: 20, weight: .bold))
@@ -154,7 +154,7 @@ struct AIPreviewSheet: View {
             case .answered:
                 if let err = model.aiError {
                     Label("AI kullanılamadı: \(err)", systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 13)).foregroundStyle(Theme.coral)
+                        .font(.system(size: 13)).foregroundStyle(Theme.danger)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14).card()
                 } else {
                     ScrollView {
@@ -169,14 +169,14 @@ struct AIPreviewSheet: View {
             HStack {
                 Spacer()
                 if stage == .answered {
-                    Button("Kapat") { dismiss() }.buttonStyle(AuroraButtonStyle()).keyboardShortcut(.defaultAction)
+                    Button("Kapat") { dismiss() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
                 } else {
                     Button("Vazgeç") { dismiss() }.buttonStyle(SoftButtonStyle()).keyboardShortcut(.cancelAction)
                     Button("Gönder") {
                         stage = .running
                         Task { await model.runAI(prompt); stage = .answered }
                     }
-                    .buttonStyle(AuroraButtonStyle())
+                    .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut(.defaultAction)
                     .disabled(stage == .running)
                 }
@@ -190,7 +190,7 @@ struct AIPreviewSheet: View {
     private func answerRow(_ f: Finding) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Image(systemName: f.category.symbol).foregroundStyle(f.category.tint)
+                Image(systemName: f.category.symbol).foregroundStyle(Theme.accent)
                 Text(f.url.lastPathComponent).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer()
                 Text(Format.bytes(f.size)).monospacedDigit().foregroundStyle(Theme.textSecondary)
@@ -200,7 +200,7 @@ struct AIPreviewSheet: View {
                 Text("Silersen: \(f.impact.note)").font(.system(size: 13)).foregroundStyle(f.impact.tint)
             }
             HStack(spacing: 8) {
-                ConfidencePill(confidence: f.confidence)
+                Text("Güven: \(f.confidence.title)").font(.system(size: 11, weight: .semibold))
                 ImpactPill(impact: f.impact)
                 Text(f.impact.risk.title).font(.system(size: 11)).foregroundStyle(Theme.textSecondary)
             }
@@ -233,8 +233,8 @@ struct PrivacySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Image(systemName: "lock.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 42, height: 42).background(Theme.green, in: RoundedRectangle(cornerRadius: 10))
+                Image(systemName: "lock.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.onAccent)
+                    .frame(width: 42, height: 42).background(Theme.accent, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Gizlilik ve güvenlik").font(.system(size: 20, weight: .bold))
                     Text("Verilerin senin; bu uygulama onları görmek zorunda değil.")
@@ -245,7 +245,7 @@ struct PrivacySheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(points, id: \.title) { p in
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: p.icon).foregroundStyle(Theme.green).frame(width: 22)
+                            Image(systemName: p.icon).foregroundStyle(Theme.accent).frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.title).font(.system(size: 14, weight: .bold))
                                 Text(p.text).font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
@@ -259,7 +259,7 @@ struct PrivacySheet: View {
             .frame(height: 340)
             HStack {
                 Spacer()
-                Button("Tamam") { dismiss() }.buttonStyle(AuroraButtonStyle()).keyboardShortcut(.defaultAction)
+                Button("Tamam") { dismiss() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)

@@ -23,7 +23,12 @@ public final class ScanViewModel {
     public private(set) var aiError: String?
     /// Belgeler, Masaüstü, İndirilenler ve büyük dosyalar aynı ağacı ve seçimi paylaşır.
     public let files: HomeFiles
-    public private(set) var categoryScanning: FindingCategory?
+    /// Tek başına yeniden taranan kategoriler; tam taramada boştur.
+    public private(set) var scanningCategories: Set<FindingCategory> = []
+    /// Süren taramada işi biten kategoriler.
+    public private(set) var finishedCategories: Set<FindingCategory> = []
+    /// Önceki açılıştan kalan özet; bu açılışta taranmayan satırlarda tarihiyle gösterilir. Seçime ve temizliğe girmez.
+    private var lastScan: LastScan?
     private(set) var scanTask: Task<Void, Never>?
     private var categoryTask: Task<Void, Never>?
     /// Çöp Kutusu'na taşınan öğe kimlikleri; süren taramaların bayat sonuçlarını süzmek için.
@@ -56,6 +61,8 @@ public final class ScanViewModel {
     @ObservationIgnored private let openApps: @Sendable () -> [OpenApp]
     @ObservationIgnored private let dateAdded: @Sendable (URL) -> Date?
     @ObservationIgnored private let historyStore: CleanHistory
+    @ObservationIgnored private let lastScanStore: LastScanStore
+    @ObservationIgnored private var progressID = 0
     @ObservationIgnored private var largeCache: (key: LargeKey, nodes: [FolderNode])?
 
     public init(store: SettingsStore, secrets: any SecretStore, engine: RuleEngine = .standard(), scanner: any TreeScanning = HomeScanner(),
@@ -68,6 +75,7 @@ public final class ScanViewModel {
         self.openApps = openApps
         historyStore = CleanHistory(fileURL: store.fileURL.deletingLastPathComponent().appendingPathComponent("history.json"))
         history = historyStore.load()
+        lastScanStore = LastScanStore(fileURL: store.fileURL.deletingLastPathComponent().appendingPathComponent("last-scan.json"), home: home)
         self.readDisk = readDisk ?? { try DiskMonitor.current(at: home) }
         self.store = store; self.secrets = secrets; self.engine = engine
         self.home = home; self.trasher = trasher; self.http = http
@@ -79,6 +87,8 @@ public final class ScanViewModel {
         files = HomeFiles(home: home, scanner: scanner, dateAdded: dateAdded) { Set(box.value.excludedPaths) }
         damage = loaded.damage
         if damage?.backup != nil { try? store.save(loaded.settings) }
+        lastScan = lastScanStore.load()
+        files.onFinish = { [weak self] in self?.rememberScan() }
     }
 
     public static func live() -> ScanViewModel {
@@ -158,19 +168,36 @@ public final class ScanViewModel {
     }
 
     public func summary(_ item: MenuItem, now: Date = Date()) -> MenuSummary {
+        let live = liveSummary(item, now: now)
+        guard live.state == .notScanned, let lastScan else { return live }
+        return lastScan.summary(item, home: home, largeThreshold: largeThresholdBytes, now: now) ?? live
+    }
+
+    /// Birlikte taranan kategorilerin özeti.
+    public func summary(of categories: [FindingCategory], now: Date = Date()) -> MenuSummary {
+        total(categories, isScanning: phase == .scanning || !scanningCategories.isDisjoint(with: categories), now: now)
+    }
+
+    /// Toplam, satırların toplamıdır. Hiç taranmamış bir satır varsa toplam eksik kalır ve gösterilmez.
+    private func total(_ categories: [FindingCategory], isScanning: Bool, now: Date) -> MenuSummary {
+        let rows = categories.map { summary(.category($0), now: now) }, dates = rows.compactMap(\.scannedAt)
+        guard dates.count == rows.count, let oldest = dates.min() else {
+            return MenuSummary(record: nil, bytes: 0, count: 0, isScanning: isScanning, now: now)
+        }
+        return MenuSummary(record: ScanRecord(date: oldest, isPartial: rows.contains(where: \.isPartial)), bytes: rows.reduce(0) { $0 + $1.bytes },
+                           count: rows.reduce(0) { $0 + $1.count }, isScanning: isScanning, isSaved: rows.contains(where: \.isSaved), now: now)
+    }
+
+    private func liveSummary(_ item: MenuItem, now: Date) -> MenuSummary {
         switch item {
         case .overview:
-            let cleanable = cleanableFindings
-            let dates = FindingCategory.allCases.filter(\.isCleanable).compactMap { records[$0] }
-            let record = dates.map(\.date).min().map { ScanRecord(date: $0, isPartial: dates.contains(where: \.isPartial)) }
-            return MenuSummary(record: record, bytes: cleanable.reduce(0) { $0 + $1.size }, count: cleanable.count,
-                               isScanning: phase == .scanning, now: now)
+            return total(FindingCategory.allCases.filter(\.isCleanable), isScanning: phase == .scanning, now: now)
         case .category(let c):
             let items = findings(in: .category(c))
             // Sayı ve boyut aynı öğeleri anlatır: korunanlar listede görünür ama ikisine de girmez.
             let open = items.filter { !$0.isBlocked }
             return MenuSummary(record: records[c], bytes: open.reduce(0) { $0 + $1.size }, count: open.count, isEmpty: items.isEmpty,
-                               isScanning: phase == .scanning || categoryScanning == c, now: now)
+                               isScanning: phase == .scanning || scanningCategories.contains(c), now: now)
         case .folder(let f):
             // İlk taramada biten klasörün sayısı diğerlerini beklemeden kesinleşir.
             let node = files.root(f), isDone = node != nil && files.isFinished(files.path(of: f))
@@ -180,9 +207,7 @@ public final class ScanViewModel {
                                isScanning: files.isScanning && !(files.record == nil && isDone), now: now)
         case .large:
             let nodes = largeNodes
-            // Library'nin macOS'e ait bölümleri her zaman kapalıdır; satırı yalnızca kullanıcının klasörleri kısmi yapar.
-            let library = files.tree?.node(at: home.path + "/Library")?.unreadable ?? 0
-            let record = files.record.map { ScanRecord(date: $0.date, isPartial: (files.tree?.unreadable ?? 0) > library) }
+            let record = files.record.map { ScanRecord(date: $0.date, isPartial: isLargePartial) }
             return MenuSummary(record: record, bytes: nodes.reduce(0) { $0 + $1.bytes }, count: nodes.count,
                                isScanning: files.isScanning, now: now)
         }
@@ -199,6 +224,54 @@ public final class ScanViewModel {
     public func selection(in scope: Scope) -> (count: Int, bytes: Int64) {
         let chosen = selectedFindings(in: scope)
         return (chosen.count, chosen.reduce(0) { $0 + $1.size })
+    }
+
+    /// Güvenle temizlenebilecekler: yalnızca bu açılıştaki taramadan. Kayıtlı özet hiçbir zaman öneri üretmez.
+    public var recommendedFindings: [Finding] {
+        let ids = recommended(findings)
+        return findings.filter { ids.contains($0.id) }
+    }
+
+    /// Kararı kullanıcıya kalanlar, kategori kategori, büyükten küçüğe.
+    public var undecided: [(category: FindingCategory, bytes: Int64, count: Int)] {
+        let ids = recommended(findings)
+        return Dictionary(grouping: cleanableFindings.filter { !ids.contains($0.id) }, by: \.category)
+            .map { (category: $0.key, bytes: $0.value.reduce(0) { $0 + $1.size }, count: $0.value.count) }
+            .sorted { ($0.bytes, $1.category.rawValue) > ($1.bytes, $0.category.rawValue) }
+    }
+
+    /// Diski dolduran parçalar; disk okunamadıysa boş.
+    public var diskParts: [DiskPart] {
+        guard let disk else { return [] }
+        let all = summary(.overview), isAtLeast = all.isPartial
+        let cleanable = all.scannedAt == nil ? nil : DiskPart.Amount(all.bytes, isAtLeast: isAtLeast)
+        let measured = files.isMeasured ? files.tree.map { DiskPart.Amount($0.bytes, isAtLeast: $0.unreadable > 0) } : lastScan?.homeAmount
+        // Kayıtlı özet neyin güvenli olduğunu söylemez; o zaman temizlenebilir alan tek parça kalır.
+        let safe = cleanable == nil || all.isSaved ? nil : DiskPart.Amount(recommendedBytes, isAtLeast: isAtLeast)
+        return DiskPart.split(disk, safe: safe, cleanable: cleanable, home: measured,
+                              trash: trash.map { .init($0.bytes, isAtLeast: $0.unreadable > 0) })
+    }
+
+    /// Ev klasöründe en çok yer kaplayanlar ve ne zaman ölçüldükleri.
+    public var topFolders: (folders: [LastScan.Folder], measuredAt: Date?) {
+        guard files.isMeasured, let tree = files.tree else { return (lastScan?.folders ?? [], lastScan?.home?.date) }
+        return (LastScan.Home.folders(of: tree), files.record?.date)
+    }
+
+    /// Özeti bir sonraki açılış için saklar. Yazılamazsa tarama etkilenmez, bir sonraki açılış "Taranmadı" ile başlar.
+    private func rememberScan() {
+        var measured: LastScan.Home?
+        if files.isMeasured, let tree = files.tree, let date = files.record?.date {
+            measured = LastScan.Home(tree: tree, date: date, large: largeNodes, largeThreshold: largeThresholdBytes, isLargePartial: isLargePartial)
+        }
+        guard let scan = LastScan(findings: findings, records: records, home: measured, keeping: lastScan) else { return }
+        lastScan = scan
+        try? lastScanStore.save(scan)
+    }
+
+    /// Library'nin macOS'e ait bölümleri her zaman kapalıdır; satırı yalnızca kullanıcının klasörleri kısmi yapar.
+    private var isLargePartial: Bool {
+        (files.tree?.unreadable ?? 0) > (files.tree?.node(at: home.path + "/Library")?.unreadable ?? 0)
     }
 
     private func record(_ categories: some Sequence<FindingCategory>, _ log: ScanLog) {
@@ -275,13 +348,14 @@ public final class ScanViewModel {
         aiStatus = nil
         let ctx = scanContext(roots: scanRoots())
         let mark = trashLog.count
-        let raw = await engine.scan(ctx, gate: gate)
+        let raw = await engine.scan(ctx, gate: gate, onFinish: progress())
         if Task.isCancelled { phase = findings.isEmpty ? .idle : .ready; return }
         let result = withoutTrashed(raw, since: mark)
         findings = result
         selected = recommended(result)
         record(FindingCategory.allCases.filter { $0 != .large }, ctx.log)
         phase = .ready
+        rememberScan()
     }
 
     /// Güncel hariç listesiyle kurulur; taramadan sonra eklenen yol da korunur.
@@ -319,31 +393,49 @@ public final class ScanViewModel {
         return mb >= 1024 ? mb / 1024 * 1_000_000_000 : mb * 1_000_000
     }
 
-    public func startCategoryScan(_ c: FindingCategory) {
-        guard categoryScanning == nil else { return }
-        categoryScanning = c
-        categoryTask = Task { await scanCategory(c) }
+    public func startCategoryScan(_ c: FindingCategory) { startScan(of: [c]) }
+
+    public func startScan(of categories: Set<FindingCategory>) {
+        guard scanningCategories.isEmpty, phase != .scanning, phase != .cleaning else { return }
+        scanningCategories = categories
+        categoryTask = Task { await scan(categories) }
     }
 
     public func cancelCategoryScan() { categoryTask?.cancel() }
 
-    /// Yalnızca bir kategoriyi yeniden tarar; diğer kategorilerin bulguları ve seçimleri korunur.
-    public func scanCategory(_ c: FindingCategory) async {
-        categoryScanning = c
-        defer { categoryScanning = nil }
+    public func scanCategory(_ c: FindingCategory) async { await scan([c]) }
+
+    /// Biten kategorileri ekrana taşır; önceki taramadan geç kalan haber yok sayılır.
+    private func progress() -> @Sendable (Set<FindingCategory>) -> Void {
+        progressID += 1
+        finishedCategories = []
+        let id = progressID
+        return { [weak self] done in
+            Task { @MainActor [weak self] in
+                guard let self, self.progressID == id else { return }
+                self.finishedCategories.formUnion(done)
+            }
+        }
+    }
+
+    /// Yalnızca bu kategorileri yeniden tarar; diğerlerinin bulguları ve seçimleri korunur.
+    public func scan(_ categories: Set<FindingCategory>) async {
+        scanningCategories = categories
+        defer { scanningCategories = [] }
         let ctx = scanContext(roots: scanRoots())
         let mark = trashLog.count
-        let raw = await engine.scan(ctx, gate: gate, categories: [c])
+        let raw = await engine.scan(ctx, gate: gate, categories: categories, onFinish: progress())
         if Task.isCancelled { return }
         let result = withoutTrashed(raw, since: mark)
-        let old = Set(findings.filter { $0.category == c }.map(\.id))
-        let others = findings.filter { $0.category != c }
+        let old = Set(findings.filter { categories.contains($0.category) }.map(\.id))
+        let others = findings.filter { !categories.contains($0.category) }
         findings = (others + result).sorted { $0.size > $1.size }
         selected.subtract(old)
         selected.formUnion(recommended(result))
         selected.formIntersection(Set(findings.map(\.id)))
-        record([c], ctx.log)
+        record(categories, ctx.log)
         if phase == .idle { phase = .ready }
+        rememberScan()
     }
 
     /// AI düğmesinin neden kapalı olduğu; kullanılabilirse nil.
@@ -434,6 +526,8 @@ public final class ScanViewModel {
         findings = Self.without(gone.map { ($0.id, $0.size) }, findings)
         selected.formIntersection(Set(findings.map(\.id)))
         files.remove(gone)
+        lastScan = lastScan?.without(gone.map { ($0.id, $0.size) })
+        rememberScan()
         phase = .done
         await refreshDisk()
         guard !r.trashed.isEmpty else { return }

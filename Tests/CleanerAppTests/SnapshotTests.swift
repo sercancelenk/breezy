@@ -6,6 +6,8 @@ import AppModel
 import Preferences
 import DiskMonitor
 import DiskScanner
+import CleanerCore
+import Rules
 @testable import CleanerApp
 
 /// Ekranlar gerçek verilerle (geçici klasör) çizilir. BREEZY_SNAPSHOTS verilirse PNG olarak da yazılır.
@@ -59,7 +61,7 @@ private struct DemoTree: TreeScanning {
     }
 }
 
-@MainActor func demoModel(_ t: TempDir, trasher: StubTrasher = StubTrasher(), synced: @escaping @Sendable (URL) -> Bool = { _ in false }) throws -> ScanViewModel {
+@MainActor func demoModel(_ t: TempDir, trasher: StubTrasher = StubTrasher(), engine: RuleEngine = .standard(), synced: @escaping @Sendable (URL) -> Bool = { _ in false }) throws -> ScanViewModel {
     for (rel, mb) in [("Library/Caches/CocoaPods/a.bin", 14), ("Library/Caches/com.bilinmeyen.app/a.bin", 9),
                       ("Library/Caches/JetBrains/IntelliJIdea2026.2/a.bin", 22), ("Library/Logs/app.log", 3),
                       ("Library/Developer/Xcode/DerivedData/p/o.bin", 18), ("Downloads/kurulum.dmg", 6),
@@ -69,13 +71,13 @@ private struct DemoTree: TreeScanning {
     }
     try t.file("Documents/proje/package.json")
     let m = ScanViewModel(store: SettingsStore(fileURL: t.url.appendingPathComponent("s.json")),
-                          secrets: InMemorySecretStore(), scanner: DemoTree(), home: t.url, trasher: trasher, http: StubHTTP(json: "{}"),
+                          secrets: InMemorySecretStore(), engine: engine, scanner: DemoTree(), home: t.url, trasher: trasher, http: StubHTTP(json: "{}"),
                           isSynced: synced, openApps: { [] }, readDisk: { DiskUsage(total: 494_000_000_000, free: 38_200_000_000, purgeable: 21_400_000_000) })
     m.settings.scanRoots = [t.url.appendingPathComponent("Documents").path]
     return m
 }
 
-@MainActor private func screen(_ m: ScanViewModel, _ filter: SidebarFilter = .all) -> some View {
+@MainActor private func screen(_ m: ScanViewModel, _ filter: SidebarFilter = .home) -> some View {
     RootView(filter: filter).environment(m).environment(AppsMonitor())
 }
 
@@ -89,6 +91,46 @@ private struct DemoTree: TreeScanning {
     _ = try render(screen(m), "2-genel-bakis", size: size, dark: false)
     _ = try render(screen(m), "3-genel-bakis-koyu", size: size, dark: true)
     _ = try render(screen(m, .category(.cache)), "4-onbellekler", size: size, dark: false)
+    _ = try render(screen(m, .cleanable), "13-temizlenebilir-koyu", size: size, dark: true)
+}
+
+private struct SlowRule: Rule {
+    let categories: Set<FindingCategory>
+    func scan(_ context: RuleContext) -> [Finding] {
+        while !Task.isCancelled { usleep(1_000) }
+        return []
+    }
+}
+
+private struct QuickRule: Rule {
+    let categories: Set<FindingCategory>
+    func scan(_ context: RuleContext) -> [Finding] { [] }
+}
+
+/// İlk açılış, süren tarama ve yeniden açılış: üçünde de uydurma sayı yoktur.
+@MainActor @Test func homeTellsFirstLaunchScanningAndRelaunchApart() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let size = CGSize(width: 1180, height: 800)
+    let slow = try demoModel(t, engine: RuleEngine(rules: [SlowRule(categories: [.xcode, .devArtifact]), QuickRule(categories: [.cache, .logs, .installers])]))
+    await slow.refreshDisk()
+    #expect(HomeMessage(slow).primary == .scan && slow.diskParts.map(\.kind) == [.used, .purgeable, .free])
+    slow.startScan()
+    while slow.finishedCategories.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(slow.finishedCategories == [.cache, .logs, .installers])
+    #expect(HomeMessage(slow).headline.contains("8 yerden 3 tanesi bitti") && HomeMessage(slow).secondary == .cancel)
+    _ = try render(screen(slow), "14-taraniyor", size: size, dark: false)
+    slow.cancelScan()
+    while slow.phase == .scanning { try await Task.sleep(for: .milliseconds(5)) }
+
+    let m = try demoModel(t)
+    await m.refreshDisk(); await m.scan(); await m.files.scan()
+    #expect(HomeMessage(m).primary == .clean)
+    let later = try demoModel(t)                      // uygulama yeniden açıldı
+    await later.refreshDisk()
+    #expect(HomeMessage(later).primary == .scan && HomeMessage(later).secondary == nil)
+    #expect(later.diskParts.contains { $0.kind == .cleanable } && !later.diskParts.contains { $0.kind == .safe })
+    _ = try render(screen(later), "15-yeniden-acilis", size: size, dark: false)
+    _ = try render(screen(later, .category(.cache)), "16-kayitli-kategori", size: size, dark: false)
 }
 
 @MainActor @Test func filePagesRender() async throws {
@@ -116,16 +158,20 @@ private struct DemoTree: TreeScanning {
     #expect(try render(screen(m, .history), "10-son-temizlikler", size: size, dark: false).pixelsWide >= 1180)
 }
 
-/// En küçük pencerede (1040×740) disk çubuğunun adları kısalmaz: altındaki satır büyür.
-@MainActor @Test func diskLegendWrapsInTheSmallestWindow() async throws {
+/// En küçük pencerede (1040×740) küçük parçaların adları kısalmaz: alttaki satır büyür.
+@MainActor @Test func landscapeNamesWrapInTheSmallestWindow() async throws {
     let t = try TempDir(); defer { t.remove() }
     let m = try demoModel(t)
     await m.refreshDisk(); await m.scan(); await m.files.scan()
     _ = try render(screen(m), "11-en-dar-pencere", size: CGSize(width: 1040, height: 740), dark: false)
-    func height(_ width: CGFloat) -> CGFloat {
-        NSHostingController(rootView: DiskHero { EmptyView() }.environment(m)).sizeThatFits(in: CGSize(width: width, height: 2_000)).height
+    _ = try render(screen(m), "17-en-dar-pencere-koyu", size: CGSize(width: 1040, height: 740), dark: true)
+    func height(_ width: CGFloat) throws -> CGFloat {
+        let host = NSHostingView(rootView: LandscapeView(parts: m.diskParts).frame(width: width))
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        return host.fittingSize.height
     }
-    #expect(height(696) > height(1_300))
+    #expect(try height(420) > height(1_300))
 }
 
 /// iCloud onayı verilmemiş öğe ne sayıda ne de açılacak alanda yer alır (CocoaPods 14 MB kalır, DerivedData ve loglar gider).

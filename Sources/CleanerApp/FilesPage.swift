@@ -32,7 +32,7 @@ struct FilesPage<Banners: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            hero.padding(.horizontal, 24).padding(.top, 30)
+            hero
             banners
             content
         }
@@ -45,14 +45,14 @@ struct FilesPage<Banners: View>: View {
                  unit: folder == nil ? "öğe" : "dosya") {
             if files.isScanning {
                 Button { files.cancel() } label: { Label("İptal", systemImage: "xmark").lineLimit(1).fixedSize() }
-                    .buttonStyle(GlassButtonStyle())
+                    .buttonStyle(SoftButtonStyle())
             } else {
                 Button { files.start() } label: {
                     Label(files.tree == nil ? "Taramayı başlat" : "Yeniden tara", systemImage: "arrow.clockwise").lineLimit(1).fixedSize()
                 }
-                .buttonStyle(GlassButtonStyle()).disabled(model.phase == .cleaning)
+                .buttonStyle(SoftButtonStyle()).disabled(model.phase == .cleaning)
             }
-            HStack(spacing: 8) {
+            Group {
                 if folder == nil {
                     Menu {
                         Picker("Eşik", selection: Bindable(model).settings.largeItemThresholdMB) {
@@ -60,7 +60,7 @@ struct FilesPage<Banners: View>: View {
                             Text("1 GB").tag(1024); Text("5 GB").tag(5120)
                         }
                     } label: { Label("Eşik: \(threshold)", systemImage: "slider.horizontal.3").lineLimit(1).fixedSize() }
-                        .menuStyle(.button).buttonStyle(GlassButtonStyle()).fixedSize()
+                        .menuStyle(.button).buttonStyle(SoftButtonStyle()).fixedSize()
                 }
                 AIButton(scope: scope) { askAI(nil) }
             }
@@ -93,9 +93,10 @@ struct FilesPage<Banners: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if files.tree == nil {
-            EmptyState(symbol: "folder.badge.questionmark", title: "Henüz taranmadı",
-                       message: "Klasörlerinin gerçek boyutunu ölçer; en çok yer kaplayan en üstte gelir.") {
-                Button("Taramayı başlat") { files.start() }.buttonStyle(AuroraButtonStyle())
+            let last = model.summary(folder.map(MenuItem.folder) ?? .large)
+            EmptyState(symbol: "folder", title: last.isSaved ? "Son ölçümde \(last.text)" : "Henüz taranmadı",
+                       message: last.isSaved ? "İçindekileri görmek ve temizlemek için yeniden tara." : "Klasörlerinin gerçek boyutunu ölçer; en çok yer kaplayan en üstte gelir.") {
+                Button("Taramayı başlat") { files.start() }.buttonStyle(PrimaryButtonStyle())
             }
         } else {
             let rows = rows
@@ -176,7 +177,7 @@ struct FileRowView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textSecondary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0)).opacity(canOpen(node) ? 1 : 0).frame(width: 12)
-                    Image(systemName: symbol(node)).font(.system(size: 15)).foregroundStyle(node.kind == .file ? Theme.textSecondary : Theme.blue)
+                    Image(systemName: symbol(node)).font(.system(size: 15)).foregroundStyle(node.kind == .file ? Theme.textSecondary : Theme.accent)
                         .frame(width: 22)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(node.name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.textPrimary)
@@ -192,7 +193,7 @@ struct FileRowView: View {
         } trailing: {
             GeometryReader { g in
                 Capsule().fill(Theme.stroke.opacity(0.6))
-                Capsule().fill(Theme.coral.opacity(0.75))
+                Capsule().fill(Ufuk.fill(.files).color)
                     .frame(width: max(3, g.size.width * CGFloat(node.bytes) / CGFloat(max(1, largest))))
             }
             .frame(width: 90, height: 5)

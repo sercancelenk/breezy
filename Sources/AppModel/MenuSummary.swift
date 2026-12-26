@@ -25,9 +25,11 @@ public struct MenuSummary: Equatable, Sendable {
     public let bytes: Int64
     public let count: Int
     public let scannedAt: Date?
+    /// Önceki açılıştan kalan kayıt: yalnızca gösterilir, listesi yoktur ve seçilemez.
+    public let isSaved: Bool
 
-    init(record: ScanRecord?, bytes: Int64, count: Int, isEmpty: Bool? = nil, isScanning: Bool, now: Date) {
-        self.bytes = bytes; self.count = count; scannedAt = record?.date
+    init(record: ScanRecord?, bytes: Int64, count: Int, isEmpty: Bool? = nil, isScanning: Bool, isSaved: Bool = false, now: Date) {
+        self.bytes = bytes; self.count = count; scannedAt = record?.date; self.isSaved = isSaved; isPartial = record?.isPartial ?? false
         state = if isScanning { .scanning }
             else if let record {
                 if record.isPartial { .partial }
@@ -36,6 +38,9 @@ public struct MenuSummary: Equatable, Sendable {
                 else { .found }
             } else { .notScanned }
     }
+
+    /// Sayı bir alt sınır mı? Tarama sürerken eski sonuç için de geçerlidir.
+    public let isPartial: Bool
 
     /// Gösterilecek bir sayı var mı?
     public var hasNumber: Bool { state != .notScanned && state != .clean && !(state == .scanning && scannedAt == nil) }

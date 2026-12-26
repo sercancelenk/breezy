@@ -23,6 +23,7 @@ enum Ufuk {
     static let onAccent = Tone(light: 0xFFFFFF, dark: 0x07202F)
     static let good = Tone(light: 0x1C6D50, dark: 0x8BD8B5)
     static let warning = Tone(light: 0x8A5200, dark: 0xF5C869)
+    static let danger = Tone(light: 0xB3263E, dark: 0xFFA3AF)
     static let notice = Tone(light: 0xFDF0CF, dark: 0x44391D)
 
     static let skyTop = Tone(light: 0xA9D6F2, dark: 0x1B3A55)
@@ -38,7 +39,7 @@ enum Ufuk {
         case .system: Tone(light: 0x2C5F6C, dark: 0x1B4550)
         case .files, .used: Tone(light: 0x36796E, dark: 0x2F7469)
         case .trash: Tone(light: 0x7D6853, dark: 0x6F6052)
-        case .decide: Tone(light: 0xF8DC9F, dark: 0xB98F49)
+        case .decide, .cleanable: Tone(light: 0xF8DC9F, dark: 0xB98F49)
         case .safe: Tone(light: 0xF3BD4E, dark: 0xE0A83C)
         case .purgeable: Tone(light: 0xC9E6EE, dark: 0x3F7186)
         case .free: Tone(light: 0x6FBCE0, dark: 0x2B6A8C)
@@ -49,7 +50,7 @@ enum Ufuk {
     static func text(on kind: DiskPart.Kind) -> Tone {
         switch kind {
         case .system, .files, .used, .trash: white
-        case .decide, .safe: night
+        case .decide, .safe, .cleanable: night
         case .purgeable, .free: Tone(light: 0x0B2838, dark: 0xFFFFFF)
         }
     }
@@ -68,6 +69,7 @@ extension DiskPart.Kind {
         case .trash: "Çöp Kutusu"
         case .decide: "Sen karar ver"
         case .safe: "Güvenle temizlenir"
+        case .cleanable: "Temizlenebilir"
         case .purgeable: "macOS açabilir"
         case .free: "Boş"
         }

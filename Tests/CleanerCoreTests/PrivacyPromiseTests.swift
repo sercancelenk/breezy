@@ -18,10 +18,11 @@ private enum FileReads {
     }
 }
 
-/// Breezy'nin kendi ayar dosyası ve kendi temizlik geçmişi. Buraya kullanıcının bir dosyası eklenemez.
+/// Breezy'nin kendi ayar dosyası, kendi temizlik geçmişi ve kendi son tarama özeti. Buraya kullanıcının bir dosyası eklenemez.
 private let ownFiles = [
     "Preferences/SettingsStore.swift": "guard let data = try? Data(contentsOf: fileURL) else {",
     "Cleaning/CleanHistory.swift": "(try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([Receipt].self, from: $0) } ?? []",
+    "AppModel/LastScan.swift": "private static func read(_ fileURL: URL) -> Data? { try? Data(contentsOf: fileURL) }",
 ]
 
 @Test func noSourceFileReadsTheUsersFiles() throws {

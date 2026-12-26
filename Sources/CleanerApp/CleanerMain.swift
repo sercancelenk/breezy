@@ -28,7 +28,7 @@ struct CleanerMain: App {
                 .environment(model)
                 .environment(apps)
                 .frame(minWidth: 1040, minHeight: 740)
-                .tint(Theme.violet)
+                .tint(Theme.accent)
                 .preferredColorScheme(model.settings.appearance.colorScheme)
         }
         .windowStyle(.hiddenTitleBar)
@@ -36,7 +36,7 @@ struct CleanerMain: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .tint(Theme.violet)
+                .tint(Theme.accent)
                 .preferredColorScheme(model.settings.appearance.colorScheme)
         }
     }

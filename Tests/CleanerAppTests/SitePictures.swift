@@ -212,14 +212,14 @@ private func reserve(_ url: URL, _ size: Double) throws {
     for dark in [false, true] {
         let m = await model()
         let root = { (f: SidebarFilter) in RootView(filter: f).environment(m).environment(apps) }
-        // Dar pencerede disk çubuğunun açıklamaları kısalıyor.
-        try await shoot(root(.all), "overview", size: CGSize(width: 1280, height: 960), dark: dark)
+        try await shoot(root(.home), "overview", size: CGSize(width: 1280, height: 900), dark: dark)
         try await shoot(root(.category(.devArtifact)), "developer", size: size, dark: dark)
         m.files.toggle(try #require(m.files.tree?.node(at: path("Documents/film"))))
-        let documents = HStack(spacing: 0) {
-            SidebarView(filter: .constant(.folder(.documents)), hasFDA: true)
+        let documents = ZStack(alignment: .topLeading) {
+            Theme.canvas
             FilesPage(folder: .documents, hasFDA: true, askAI: { _ in }, banners: { EmptyView() }, expanded: [path("Documents/film")])
-                .background(Theme.canvas)
+                .padding(.leading, Metrics.sidebar)
+            SidebarView(filter: .constant(.folder(.documents)), hasFDA: true)
         }
         try await shoot(documents.environment(m).environment(apps), "documents", size: size, dark: dark)
         m.files.clearSelection(in: nil)

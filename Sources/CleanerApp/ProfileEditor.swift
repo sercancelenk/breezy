@@ -67,10 +67,10 @@ struct ProfileEditor: View {
                 } label: {
                     Label("Kaydet", systemImage: "key.fill")
                 }
-                .buttonStyle(AuroraButtonStyle())
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Text(keyIsSaved ? "Kayıtlı ✓" : (keyStatus.isEmpty ? "Kaydedilmedi" : keyStatus))
-                    .font(.caption).foregroundStyle(keyIsSaved ? Theme.mint : Theme.textSecondary)
+                    .font(.caption).foregroundStyle(keyIsSaved ? Theme.good : Theme.textSecondary)
             }
             VStack(alignment: .leading) {
                 Text("Ekstra header'lar (Ad: değer) — ayar dosyasında düz metin saklanır; Authorization/x-api-key gibi kimlik başlıkları kabul edilmez, anahtarı yukarıya gir.")
@@ -108,7 +108,7 @@ struct ProfileEditor: View {
                 } label: {
                     Label("Bağlantıyı test et", systemImage: "bolt.fill")
                 }
-                .buttonStyle(AuroraButtonStyle())
+                .buttonStyle(PrimaryButtonStyle())
                 Text(testResult).font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }

@@ -32,26 +32,52 @@ public struct LastScan: Equatable, Sendable {
         let bytes: Int64
         /// En üstteki klasörler, büyükten küçüğe.
         let folders: [Folder]
-        /// Büyük dosyalar sayfasının toplamı ve hangi eşikle hesaplandığı.
-        let largeThreshold: Int64
-        let largeCount: Int
-        let largeBytes: Int64
-        let isLargePartial: Bool
+        let large: Large?
+    }
+
+    /// Büyük dosyalar sayfasının toplamı ve hangi eşikle hesaplandığı.
+    struct Large: Codable, Equatable, Sendable {
+        let threshold: Int64
+        let count: Int
+        let bytes: Int64
+        let isPartial: Bool
     }
 
     var categories: [CategoryRecord]
     public private(set) var items: [Item]
     var home: Home?
 
-    /// Korunan öğeler hiçbir toplama girmediği için yazılmaz. Hiçbir şey taranmadıysa nil.
-    init?(findings: [Finding], records: [FindingCategory: ScanRecord], home: Home?) {
-        guard !records.isEmpty || home != nil else { return nil }
+    /// Korunan öğeler hiçbir toplama girmediği için yazılmaz. Bu açılışta taranmayan kategoriler ve ev klasörü
+    /// `old` kaydından kendi tarihleriyle kalır. Hiçbir şey taranmadıysa nil.
+    init?(findings: [Finding], records: [FindingCategory: ScanRecord], home: Home?, keeping old: LastScan? = nil) {
+        guard !records.isEmpty || home != nil || old != nil else { return nil }
         categories = FindingCategory.allCases.compactMap { c in
-            records[c].map { CategoryRecord(category: c, date: $0.date, isPartial: $0.isPartial) }
+            records[c].map { CategoryRecord(category: c, date: $0.date, isPartial: $0.isPartial) } ?? old?.categories.first(where: { $0.category == c })
         }
-        items = findings.filter { !$0.isBlocked && records[$0.category] != nil }
+        let fresh = findings.filter { !$0.isBlocked && records[$0.category] != nil }
             .map { Item(path: $0.url.path, bytes: $0.size, category: $0.category) }
-        self.home = home
+        let known = Set(fresh.map(\.path))
+        items = fresh + (old?.items ?? []).filter { records[$0.category] == nil && !known.contains($0.path) }
+        self.home = home ?? old?.home
+    }
+
+    /// Taşınanlar kayıttan düşer; içinden bir şey taşınan öğe ve klasörler küçülür.
+    func without(_ gone: [(path: String, bytes: Int64)]) -> LastScan {
+        guard !gone.isEmpty else { return self }
+        func lost(in path: String) -> Int64 { gone.filter { $0.path.hasPrefix(path + "/") }.reduce(0) { $0 + $1.bytes } }
+        func isGone(_ path: String) -> Bool { gone.contains { path == $0.path || path.hasPrefix($0.path + "/") } }
+        var out = self
+        out.items = items.filter { !isGone($0.path) }
+            .map { Item(path: $0.path, bytes: max(0, $0.bytes - lost(in: $0.path)), category: $0.category) }
+        if let home {
+            let folders = home.folders.filter { !isGone($0.path) }
+                .map { Folder(path: $0.path, bytes: max(0, $0.bytes - lost(in: $0.path)), isPartial: $0.isPartial) }
+            let bytes = max(folders.reduce(0) { $0 + $1.bytes }, home.bytes - gone.reduce(0) { $0 + $1.bytes })
+            // Büyük dosyalar listesi tutulmaz; hangisinin taşındığı bilinmediği için toplamı artık gösterilmez.
+            out.home = Home(date: home.date, isPartial: home.isPartial, bytes: bytes, folders: folders.sorted { $0.bytes > $1.bytes },
+                            large: nil)
+        }
+        return out
     }
 
     // MARK: Özetler
@@ -71,16 +97,17 @@ public struct LastScan: Equatable, Sendable {
         case .folder(let f):
             guard let home, let folder = home.folders.first(where: { $0.path == path.path + "/" + f.rawValue }) else { return nil }
             return MenuSummary(record: ScanRecord(date: home.date, isPartial: folder.isPartial), bytes: folder.bytes, count: 0,
-                               isEmpty: folder.bytes == 0, isScanning: false, now: now)
+                               isEmpty: folder.bytes == 0, isScanning: false, isSaved: true, now: now)
         case .large:
-            guard let home, home.largeThreshold == largeThreshold else { return nil }
-            return MenuSummary(record: ScanRecord(date: home.date, isPartial: home.isLargePartial), bytes: home.largeBytes,
-                               count: home.largeCount, isScanning: false, now: now)
+            guard let home, let large = home.large, large.threshold == largeThreshold else { return nil }
+            return MenuSummary(record: ScanRecord(date: home.date, isPartial: large.isPartial), bytes: large.bytes,
+                               count: large.count, isScanning: false, isSaved: true, now: now)
         }
     }
 
     private func summary(_ items: [Item], _ record: ScanRecord, _ now: Date) -> MenuSummary {
-        MenuSummary(record: record, bytes: items.reduce(0) { $0 + $1.bytes }, count: items.count, isScanning: false, now: now)
+        MenuSummary(record: record, bytes: items.reduce(0) { $0 + $1.bytes }, count: items.count, isScanning: false, isSaved: true,
+                    now: now)
     }
 
     public var folders: [Folder] { home?.folders ?? [] }
@@ -100,8 +127,8 @@ public struct LastScan: Equatable, Sendable {
               items.allSatisfy({ i in isInHome(i.path) && categories.contains { $0.category == i.category } }),
               Self.sum(items.map(\.bytes)) != nil else { return false }
         guard let home else { return true }
-        guard isPast(home.date), home.bytes >= 0, home.largeThreshold > 0, home.largeCount >= 0, home.largeBytes >= 0,
-              home.largeBytes <= home.bytes, Set(home.folders.map(\.path)).count == home.folders.count,
+        if let large = home.large, large.threshold <= 0 || large.count < 0 || large.bytes < 0 || large.bytes > home.bytes { return false }
+        guard isPast(home.date), home.bytes >= 0, Set(home.folders.map(\.path)).count == home.folders.count,
               home.folders.allSatisfy({ isInHome($0.path) }), let total = Self.sum(home.folders.map(\.bytes)) else { return false }
         return total <= home.bytes
     }
@@ -121,10 +148,14 @@ public struct LastScan: Equatable, Sendable {
 extension LastScan.Home {
     init(tree: FolderNode, date: Date, large: [FolderNode], largeThreshold: Int64, isLargePartial: Bool) {
         self.init(date: date, isPartial: tree.unreadable > 0, bytes: tree.bytes,
-                  folders: tree.children.filter { $0.kind != .file }.sorted { $0.bytes > $1.bytes }
-                      .map { LastScan.Folder(path: $0.path, bytes: $0.bytes, isPartial: $0.unreadable > 0) },
-                  largeThreshold: largeThreshold, largeCount: large.count, largeBytes: large.reduce(0) { $0 + $1.bytes },
-                  isLargePartial: isLargePartial)
+                  folders: Self.folders(of: tree),
+                  large: LastScan.Large(threshold: largeThreshold, count: large.count, bytes: large.reduce(0) { $0 + $1.bytes },
+                                        isPartial: isLargePartial))
+    }
+
+    static func folders(of tree: FolderNode) -> [LastScan.Folder] {
+        tree.children.filter { $0.kind != .file }.sorted { $0.bytes > $1.bytes }
+            .map { LastScan.Folder(path: $0.path, bytes: $0.bytes, isPartial: $0.unreadable > 0) }
     }
 }
 
@@ -148,12 +179,14 @@ struct LastScanStore: Sendable {
 
     func load(now: Date = Date()) -> LastScan? {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: fileURL.path))?[.size] as? Int, size <= Self.sizeLimit,
-              let data = try? Data(contentsOf: fileURL),
+              let data = Self.read(fileURL),
               (try? JSONDecoder().decode(Version.self, from: data))?.version == Self.version,
               let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
         let scan = LastScan(categories: file.categories, items: file.items, home: file.home)
         return scan.isTrustworthy(home: home, now: now) ? scan : nil
     }
+
+    private static func read(_ fileURL: URL) -> Data? { try? Data(contentsOf: fileURL) }
 
     /// Önce yalnızca kullanıcının okuyabildiği geçici bir dosyaya yazar, sonra tek adımda yerine koyar.
     func save(_ scan: LastScan) throws {

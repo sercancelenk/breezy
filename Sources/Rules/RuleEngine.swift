@@ -58,12 +58,19 @@ public struct RuleEngine: Sendable {
     public func covers(_ category: FindingCategory) -> Bool { rules.contains { $0.categories.contains(category) } }
 
     /// `categories` verilirse yalnızca bu kategorileri üretebilen kurallar çalışır ve sonuç bu kategorilerle sınırlanır.
-    public func scan(_ context: RuleContext, gate: SafetyGate, categories: Set<FindingCategory>? = nil) async -> [Finding] {
+    /// `onFinish`: bütün kuralları bitmiş kategoriler; yalnızca ilerlemeyi göstermek içindir, sonuç en sonda kesinleşir.
+    public func scan(_ context: RuleContext, gate: SafetyGate, categories: Set<FindingCategory>? = nil,
+                     onFinish: @Sendable (Set<FindingCategory>) -> Void = { _ in }) async -> [Finding] {
         let selected = categories.map { c in rules.filter { !$0.categories.isDisjoint(with: c) } } ?? rules
-        let all = await withTaskGroup(of: [Finding].self) { group in
-            for rule in selected { group.addTask { rule.scan(context) } }
-            var acc: [Finding] = []
-            for await r in group { acc += r }
+        let all = await withTaskGroup(of: (Int, [Finding]).self) { group in
+            for (i, rule) in selected.enumerated() { group.addTask { (i, rule.scan(context)) } }
+            var acc: [Finding] = [], running = Set(selected.indices)
+            for await (i, r) in group {
+                acc += r
+                running.remove(i)
+                let pending = running.reduce(into: Set<FindingCategory>()) { $0.formUnion(selected[$1].categories) }
+                onFinish(selected.reduce(into: Set<FindingCategory>()) { $0.formUnion($1.categories) }.subtracting(pending))
+            }
             return acc
         }
         var seen = Set<DiskItemKey>()

@@ -12,6 +12,8 @@ public struct DiskPart: Equatable, Sendable, Identifiable {
         /// Temizlenebilir ama kararı kullanıcıya kalan.
         case decide
         case safe
+        /// Güvenli ve kararı kullanıcıya kalan ayrılmadan önce: önceki taramadan kalan toplam.
+        case cleanable
         /// macOS'in gerektiğinde açabileceği alan.
         case purgeable
         case free
@@ -47,7 +49,7 @@ public struct DiskPart: Equatable, Sendable, Identifiable {
         }
         let all = max(cleanable?.bytes ?? 0, safe?.bytes ?? 0), isCleanableAtLeast = cleanable?.isAtLeast ?? false
         let safePart = take(.safe, safe?.bytes ?? 0, safe?.isAtLeast ?? false)
-        let decide = take(.decide, all - safePart.bytes, isCleanableAtLeast)
+        let decide = take(safe == nil ? .cleanable : .decide, all - safePart.bytes, isCleanableAtLeast)
         let trashPart = take(.trash, trash?.bytes ?? 0, trash?.isAtLeast ?? false)
         let files = take(.files, home.map { $0.bytes - safePart.bytes - decide.bytes } ?? 0, home?.isAtLeast ?? false)
         let rest = DiskPart(kind: home == nil ? .used : .system, bytes: left)

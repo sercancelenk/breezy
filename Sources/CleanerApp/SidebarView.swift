@@ -3,7 +3,9 @@ import AppModel
 import CleanerCore
 
 enum SidebarFilter: Hashable {
-    case all
+    case home
+    /// Bütün kategorilerin bulguları tek listede.
+    case cleanable
     case category(FindingCategory)
     case folder(UserFolder)
     case large
@@ -12,7 +14,7 @@ enum SidebarFilter: Hashable {
 
     var scope: ScanViewModel.Scope? {
         switch self {
-        case .all: .smart
+        case .home, .cleanable: .smart
         case .category(let c): .category(c)
         case .folder(let f): .files(f)
         case .large: .files(nil)
@@ -29,152 +31,150 @@ struct SidebarView: View {
     @State private var showPrivacy = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            brand.padding(.top, 30).padding(.bottom, 8)
+        VStack(alignment: .leading, spacing: 0) {
+            brand.padding(.top, 42).padding(.bottom, 10)
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 6) {
-                    row(title: "Genel bakış", symbol: "sparkles", tint: Theme.coral, value: .all, line: DiskText.free(model.disk))
+                VStack(alignment: .leading, spacing: 1) {
+                    row("Ana sayfa", "house", .home)
 
-                    header("DOSYALARIM")
+                    header("Dosyalarım")
                     ForEach(UserFolder.allCases, id: \.self) { f in
-                        row(title: f.title, symbol: f.symbol, tint: Theme.blue, value: .folder(f),
-                            summary: model.summary(.folder(f)), showsCount: false)
+                        row(f.title, f.symbol, .folder(f), summary: model.summary(.folder(f)))
                     }
-                    row(title: "Büyük dosyalar", symbol: FindingCategory.large.symbol, tint: FindingCategory.large.tint,
-                        value: .large, summary: model.summary(.large))
+                    row("Büyük dosyalar", FindingCategory.large.symbol, .large, summary: model.summary(.large))
 
-                    ForEach(Self.groups, id: \.title) { g in
-                        header(g.title)
-                        ForEach(g.categories, id: \.self) { c in
-                            row(title: c.title, symbol: c.symbol, tint: c.tint, value: .category(c),
-                                summary: model.summary(.category(c)))
-                        }
+                    header("Temizlenebilir")
+                    row("Hepsi", "sparkles", .cleanable, summary: model.summary(.overview))
+                    ForEach(FindingCategory.allCases.filter(\.isCleanable), id: \.self) { c in
+                        row(c.shortTitle, c.symbol, .category(c), summary: model.summary(.category(c)))
                     }
 
-                    header("ARAÇLAR")
-                    row(title: "Çalışan uygulamalar", symbol: "memorychip", tint: Theme.teal, value: .apps,
-                        line: "\(apps.apps.count) uygulama açık")
-                    row(title: "Son temizlikler", symbol: "clock.arrow.circlepath", tint: Theme.green, value: .history,
-                        line: model.history.isEmpty ? "Henüz yok" : "\(model.history.count) temizlik, geri alabilirsin")
+                    header("Araçlar")
+                    row(FindingCategory.backup.title, FindingCategory.backup.symbol, .category(.backup), summary: model.summary(.category(.backup)))
+                    row("Çalışan uygulamalar", "memorychip", .apps, value: "\(apps.apps.count)")
+                    row("Son temizlikler", "clock.arrow.circlepath", .history, value: model.history.isEmpty ? "" : "\(model.history.count)")
                 }
+                .padding(.bottom, 8)
             }
 
             footer
         }
-        .padding(.horizontal, 12).padding(.bottom, 14)
-        .frame(width: 296)
+        .padding(.horizontal, 8).padding(.bottom, 12)
+        .frame(width: Metrics.sidebar - 10)
         .frame(maxHeight: .infinity)
-        .background(Theme.sidebar.ignoresSafeArea())
+        .background(Theme.card.opacity(0.74), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Theme.stroke.opacity(0.8), lineWidth: 1))
+        .padding(.leading, 10).padding(.vertical, 10)
     }
 
-    private static let groups: [(title: String, categories: [FindingCategory])] = [
-        ("SİSTEM VE UYGULAMALAR", [.cache, .logs, .installers, .backup]),
-        ("GELİŞTİRİCİ", [.xcode, .devArtifact, .devCache, .homebrew]),
-    ]
-
     private func header(_ title: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Divider().overlay(.white.opacity(0.15))
-            Text(title)
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white.opacity(0.55))
-                .padding(.leading, 12)
-        }
-        .padding(.top, 12)
+        Text(title)
+            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+            .padding(.leading, 10).padding(.top, 9).padding(.bottom, 3)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var brand: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white)
-                Image(systemName: "wind").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.aubergine)
-            }
-            .frame(width: 40, height: 40)
-            .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Breezy").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
-                Text("Mac'ini ferah tut").font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
-            }
+        HStack(spacing: 10) {
+            BreezyMark().frame(width: 30, height: 30)
+            Text("Breezy").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.textPrimary)
         }
-        .padding(.leading, 6)
+        .padding(.leading, 10)
+        .accessibilityElement(children: .combine)
     }
 
-    /// `summary` verilirse satır altı durumdan birini gösterir; verilmezse `line` olduğu gibi yazılır.
-    private func row(title: String, symbol: String, tint: Color, value: SidebarFilter,
-                     line: String = "", summary: MenuSummary? = nil, showsCount: Bool = true) -> some View {
+    /// `summary` verilirse sağda boyutu ya da durumu, verilmezse `value` yazar.
+    private func row(_ title: String, _ symbol: String, _ value: SidebarFilter, summary: MenuSummary? = nil, value text: String = "") -> some View {
         let selected = filter == value
-        let quiet = summary.map { $0.state == .notScanned } ?? false
         let note = summary?.note(hasFDA: hasFDA)
         return Button { filter = value } label: {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(tint.gradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    HStack(spacing: 4) {
-                        if summary?.state == .clean { Image(systemName: "checkmark").foregroundStyle(Theme.mint) }
-                        if summary?.state == .partial { Image(systemName: "lock.fill").foregroundStyle(Theme.amber) }
-                        Text([summary?.text ?? line, note].compactMap { $0 }.joined(separator: " • ")).lineLimit(1)
-                    }
-                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                    .opacity(summary?.state == .scanning ? 0.6 : 1)
-                }
-                Spacer(minLength: 4)
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 12.5, weight: .medium)).frame(width: 18)
+                    .foregroundStyle(selected ? Theme.onAccent : Theme.accent)
+                Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 2)
                 if summary?.state == .scanning {
-                    ProgressView().controlSize(.small).tint(.white)
-                } else if let summary, showsCount, summary.hasNumber, summary.count > 0 {
-                    Text("\(summary.count)")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Color(hex: 0xCD2553), in: Capsule())
+                    ProgressView().controlSize(.mini).fixedSize().frame(width: 16, height: 16)
+                } else {
+                    HStack(spacing: 3) {
+                        if summary?.state == .partial { Image(systemName: "lock.fill").font(.system(size: 9)) }
+                        Text(summary?.shortText ?? text).monospacedDigit().lineLimit(1).fixedSize()
+                    }
+                    .font(.system(size: 12)).foregroundStyle(selected ? Theme.onAccent : Theme.textSecondary)
                 }
             }
-            .foregroundStyle(.white.opacity(quiet && !selected ? 0.6 : 1))
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .foregroundStyle(selected ? Theme.onAccent : Theme.textPrimary)
+            .padding(.horizontal, 9).frame(height: 27)
+            .background(selected ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help([title, summary?.text ?? line, note].compactMap { $0 }.joined(separator: " • "))
-        .animation(.easeOut(duration: 0.15), value: selected)
+        .help([title, summary?.text ?? text, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • "))
+        .accessibilityLabel([title, summary?.text ?? text, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Divider().overlay(Theme.stroke)
             Button { showPrivacy = true } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(Theme.mint)
+                Label {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Verilerin bu Mac'ten çıkmaz").font(.system(size: 12, weight: .semibold))
-                        Text("Dosyalarının içeriği okunmaz").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                        Text("Verilerin bu Mac'ten çıkmaz").foregroundStyle(Theme.textPrimary)
+                        Text("Dosyalarının içeriği okunmaz")
                     }
-                    Spacer()
-                }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } icon: { Image(systemName: "lock.fill").foregroundStyle(Theme.good) }
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .sheet(isPresented: $showPrivacy) { PrivacySheet() }
-            HStack(spacing: 8) {
-                Circle().fill(hasFDA ? Theme.mint : Theme.amber).frame(width: 8, height: 8)
-                Text(hasFDA ? "Tam Disk Erişimi açık" : "Tam Disk Erişimi gerekli")
-                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
-            }
-            .padding(.leading, 6)
             SettingsLink {
-                Label("Ayarlar", systemImage: "gearshape.fill")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(.white.opacity(0.12), in: Capsule())
-                    .foregroundStyle(.white)
+                Label("Ayarlar", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+        .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+        .padding(.horizontal, 10)
+    }
+}
+
+/// Breezy'nin işareti: güneş, kumsal ve deniz.
+struct BreezyMark: View {
+    var body: some View {
+        Canvas { context, size in
+            let s = size.width
+            context.clip(to: Path(roundedRect: CGRect(x: 0, y: 0, width: s, height: s), cornerRadius: s * 0.27, style: .continuous))
+            context.fill(Path(CGRect(x: 0, y: 0, width: s, height: s)), with: .color(Color(hex: 0x8ECBEE)))
+            context.fill(Path(ellipseIn: CGRect(x: s * 0.56, y: s * 0.19, width: s * 0.26, height: s * 0.26)), with: .color(Color(hex: 0xFFF8DF)))
+            context.fill(Self.wave(s, 0.62, 0.075, 5.2, 0.4), with: .color(Color(hex: 0xF3BD4E)))
+            context.fill(Self.wave(s, 0.79, 0.045, 6.4, 1.9), with: .color(Color(hex: 0x0A5A94)))
+        }
+        .accessibilityHidden(true)
+    }
+
+    private static func wave(_ s: CGFloat, _ level: CGFloat, _ height: CGFloat, _ speed: CGFloat, _ start: CGFloat) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 0, y: s))
+        for i in 0...40 {
+            let u = CGFloat(i) / 40
+            path.addLine(to: CGPoint(x: s * u, y: s * (level - height * sin(u * speed + start))))
+        }
+        path.addLine(to: CGPoint(x: s, y: s))
+        path.closeSubpath()
+        return path
+    }
+}
+
+extension FindingCategory {
+    /// Menüde sığan ad.
+    var shortTitle: String {
+        switch self {
+        case .cache: "Önbellekler"
+        case .logs: "Loglar"
+        case .homebrew: "Homebrew"
+        case .devCache: "Paket önbellekleri"
+        default: title
         }
     }
 }
@@ -182,9 +182,9 @@ struct SidebarView: View {
 extension UserFolder {
     var symbol: String {
         switch self {
-        case .documents: "doc.fill"
+        case .documents: "doc"
         case .desktop: "menubar.dock.rectangle"
-        case .downloads: "arrow.down.circle.fill"
+        case .downloads: "arrow.down.circle"
         }
     }
 }

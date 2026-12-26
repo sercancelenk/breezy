@@ -8,12 +8,8 @@ struct RunningAppsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(monitor.apps.count) uygulama açık").font(.system(size: 26, weight: .bold))
-                Text("En çok bellek kullanan üstte. Kapat: uygulamaya nazikçe kapanmasını söyler. Zorla kapat: anında sonlandırır, kaydedilmemiş işler kaybolabilir.")
-                    .font(.system(size: 13)).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 24).padding(.top, 30)
+            SkyHeader(title: "\(monitor.apps.count) uygulama açık",
+                      detail: "En çok bellek kullanan üstte. Kapat: uygulamaya nazikçe kapanmasını söyler. Zorla kapat: anında sonlandırır, kaydedilmemiş işler kaybolabilir.") { EmptyView() }
 
             ScrollView {
                 LazyVStack(spacing: 8) {

@@ -11,12 +11,8 @@ struct HistoryPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Son temizlikler").font(.system(size: 26, weight: .bold)).foregroundStyle(Theme.textPrimary)
-                Text("Çöp Kutusu'nu boşaltmadıysan öğeleri eski yerlerine koyabilirsin. Bu kayıt yalnızca Mac'inde durur.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-            }
-            .padding(.horizontal, 24).padding(.top, 30)
+            SkyHeader(title: "Son temizlikler",
+                      detail: "Çöp Kutusu'nu boşaltmadıysan öğeleri eski yerlerine koyabilirsin. Bu kayıt yalnızca Mac'inde durur.") { EmptyView() }
             if model.history.isEmpty {
                 EmptyState(symbol: "clock.arrow.circlepath", title: "Henüz temizlik yok",
                            message: "Çöp Kutusu'na taşıdıkların burada listelenir.") { EmptyView() }
@@ -55,7 +51,7 @@ struct HistoryPage: View {
                     Spacer(minLength: 12)
                     Text(Format.bytes(item.bytes)).font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.textSecondary)
                     Button("Geri al") { restore([item]) }.buttonStyle(.plain).font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.blue).disabled(working)
+                        .foregroundStyle(Theme.accent).disabled(working)
                 }
             }
         }

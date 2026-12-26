@@ -258,5 +258,5 @@ private struct CategoryRule: Rule {
     await m.scanCategory(.logs)
     #expect(Set(m.findings.map(\.id)) == [cache.id, log.id])
     #expect(m.selected == [log.id])           // yalnızca yeni taranan kategorinin güvenli öğeleri seçilir
-    #expect(m.categoryScanning == nil)
+    #expect(m.scanningCategories.isEmpty)
 }

@@ -55,7 +55,7 @@ struct LandscapeLayout: Equatable {
         switch kind {
         case .free: 0.36 + 0.009 * sin(u * 62)
         case .purgeable: 0.42 + 0.011 * sin(u * 50)
-        case .decide, .safe: 0.72 + 0.125 * sin(u * 10.9 + 0.6)
+        case .decide, .safe, .cleanable: 0.72 + 0.125 * sin(u * 10.9 + 0.6)
         default: 0.64 + 0.125 * sin(u * 10.9 + 0.6) + 0.05 * sin(u * 27)
         }
     }
@@ -118,13 +118,7 @@ struct LandscapeView: View {
 
     private func strip(_ layout: LandscapeLayout) -> some View {
         ZStack(alignment: .topLeading) {
-            Canvas { context, size in
-                context.fill(Self.farHills(size), with: .color(Ufuk.farHills.color))
-                for i in layout.pieces.indices {
-                    context.fill(layout.shape(at: i, height: size.height, underlap: 1), with: .color(Ufuk.fill(layout.pieces[i].part.kind).color))
-                }
-            }
-            .accessibilityHidden(true)
+            LandscapeCanvas(parts: parts)
             ForEach(layout.pieces) { p in
                 segment(p, total: total)
                     .frame(width: p.width, height: Self.height * 0.56)
@@ -163,6 +157,22 @@ struct LandscapeView: View {
 
     static func spoken(_ part: DiskPart, _ total: Int64) -> String {
         "\(part.kind.title), \(part.sizeText), diskin \(LandscapeLayout.share(part, of: total))"
+    }
+}
+
+/// Manzaranın yalnızca çizimi; iç sayfaların başlığında yazısız kullanılır.
+struct LandscapeCanvas: View {
+    let parts: [DiskPart]
+
+    var body: some View {
+        Canvas { context, size in
+            let layout = LandscapeLayout(parts, width: size.width)
+            context.fill(Self.farHills(size), with: .color(Ufuk.farHills.color))
+            for i in layout.pieces.indices {
+                context.fill(layout.shape(at: i, height: size.height, underlap: 1), with: .color(Ufuk.fill(layout.pieces[i].part.kind).color))
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// Uzaktaki soluk tepeler; veri taşımaz.

@@ -43,6 +43,8 @@ public final class HomeFiles {
     public private(set) var selection = PathSelection()
     private(set) var record: ScanRecord?
     private(set) var task: Task<Void, Never>?
+    /// Bir ölçüm tamamlanınca; iptalde çağrılmaz.
+    @ObservationIgnored var onFinish: (@MainActor () -> Void)?
     /// İlk taramada sonuçlar geldikçe gösterilir; boyutu henüz tamamlanmamış klasörler burada durur.
     private var unfinished: Set<String> = []
     private var opinions: [String: Finding] = [:]
@@ -106,6 +108,7 @@ public final class HomeFiles {
         let before = isFirst ? partial : old
         selection.keep { path in done.node(at: path).map { $0.inode == before?.node(at: path)?.inode } ?? false }
         record = ScanRecord(date: Date(), isPartial: done.unreadable > 0)
+        onFinish?()
     }
 
     /// Gezgin iş parçacıklarını bekletir; bu yüzden eşzamanlılık havuzunun dışında çalışır.

@@ -97,7 +97,7 @@ private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
     for ground in [Ufuk.canvas, Ufuk.panel, Ufuk.soft] {
         pairs += [("yazı", Ufuk.ink, ground), ("soluk yazı", Ufuk.dim, ground), ("bağlantı", Ufuk.accent, ground)]
     }
-    for ground in [Ufuk.canvas, Ufuk.panel] { pairs += [("iyi", Ufuk.good, ground), ("uyarı", Ufuk.warning, ground)] }
+    for ground in [Ufuk.canvas, Ufuk.panel] { pairs += [("iyi", Ufuk.good, ground), ("tehlike", Ufuk.danger, ground), ("uyarı", Ufuk.warning, ground)] }
     pairs += [("düğme", Ufuk.onAccent, Ufuk.accent), ("gök üst", Ufuk.ink, Ufuk.skyTop), ("gök alt", Ufuk.ink, Ufuk.skyBottom),
               ("bant", Ufuk.ink, Ufuk.notice), ("bant uyarı", Ufuk.warning, Ufuk.notice)]
     for (name, text, ground) in pairs {
