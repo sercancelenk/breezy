@@ -19,6 +19,7 @@ public struct RuleEngine: Sendable {
             ChildrenRule(category: .cache, relativeDirectory: "Library/Caches", excluding: ["Homebrew"],
                          confidence: .high, reason: "Uygulama önbelleği; uygulama yeniden oluşturur",
                          impact: .genericCache, known: KnownApps.impact(forCacheAt:)),
+            AppCacheRule(),
             ChildrenRule(category: .logs, relativeDirectory: "Library/Logs", excluding: [],
                          confidence: .high, reason: "Log dosyaları",
                          impact: Impact(regeneration: .automatic, risk: .minimal,

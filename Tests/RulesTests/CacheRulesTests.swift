@@ -40,3 +40,20 @@ private func scan(_ t: TempDir, _ c: FindingCategory) async -> [String: Finding]
     #expect(out.values.allSatisfy { $0.verdict != .recommended })
     #expect(out[".cache/uv"]?.impact.note.contains("uv cache clean") == true)
 }
+
+/// Slack, VS Code ve Cursor'ın yalnızca önbellekleri bulunur; sohbet, ayar ve kaydedilmemiş dosyalar asla.
+@Test func appCachesAreFoundWithoutTouchingAppData() async throws {
+    let t = try TempDir(); defer { t.remove() }
+    let mb = 1_100_000
+    let caches = ["Slack/Cache", "Code/CachedData", "Code/Code Cache", "Cursor/CachedExtensionVSIXs"].map { "Library/Application Support/" + $0 }
+    let data = ["Slack/Local Storage", "Slack/Service Worker", "Code/User", "Code/Backups", "Cursor/User", "Signal/Cache"].map { "Library/Application Support/" + $0 }
+    for d in caches + data { try t.file(d + "/x.bin", bytes: mb) }
+    let box = "Library/Containers/"
+    for d in ["com.ornek.app/Data/Library/Caches/com.ornek.app", "com.tinyspeck.slackmacgap/Data/Library/Caches/com.tinyspeck.slackmacgap",
+              "com.apple.Notes/Data/Library/Caches/com.apple.Notes", "com.ornek.app/Data/Documents/x"] { try t.file(box + d + "/x.bin", bytes: 10 * mb) }
+    let out = await scan(t, .cache)
+    let ornek = box + "com.ornek.app/Data/Library/Caches/com.ornek.app", slack = box + "com.tinyspeck.slackmacgap/Data/Library/Caches/com.tinyspeck.slackmacgap"
+    #expect(Set(out.keys) == Set(caches + [ornek, slack]))
+    #expect(Set(out.filter { $0.value.verdict == .recommended }.keys) == Set(caches + [slack]))
+    #expect(out.values.allSatisfy { !$0.isBlocked })
+}
