@@ -15,7 +15,7 @@ enum KnownApps {
 
     private static let browserNote = "Site önbelleği yeniden dolar; sayfalar ilk ziyarette yavaş yüklenir. Parola ve oturumlar etkilenmez."
     /// Yerel geçmiş bu klasördedir: commit edilmemiş eski sürümler başka yerde yoktur.
-    private static let ideImpact = Impact(regeneration: .never, risk: .high,
+    static let ide = Impact(regeneration: .never, risk: .high,
         note: "IDE indeksleri yeniden oluşur, ama yerel geçmiş (Local History) de burada: commit etmediğin eski sürümler geri gelmez.")
 
     private static let entries: [Entry] = [
@@ -44,7 +44,7 @@ enum KnownApps {
 
     static func impact(forCacheNamed name: String) -> Impact? {
         let name = PathKey.foldName(name)
-        if name == "jetbrains" || name.hasPrefix("com.jetbrains.") { return ideImpact }
+        if name == "jetbrains" || name.hasPrefix("com.jetbrains.") { return ide }
         if name == "google" { return entries.first { $0.names.contains("com.google.chrome") }?.impact }
         if name.hasSuffix(".shipit") {
             return Impact(regeneration: .automatic, risk: .minimal,
@@ -53,11 +53,23 @@ enum KnownApps {
         return entries.first { $0.names.contains(name) }?.impact
     }
 
+    /// `~/.cache` altındaki klasörler. Belgelerine göre hiçbiri habersiz silinecek türden değil, o yüzden yalnızca açıklanır.
+    private static let homeCaches: [Entry] = [
+        e(["huggingface"], .manual, .medium, "İndirdiğin yapay zekâ modelleri; yeniden indirmek saatler sürebilir, çevrimdışı çalışan araçlar durur."),
+        e(["uv"], .manual, .medium, "uv, önbelleğinin elle silinmesini önermiyor; `uv cache clean` aynı işi güvenle yapar."),
+        e(["pre-commit"], .automatic, .medium, "Kancaların ortamları bir sonraki commit'te yeniden kurulur; internet yoksa commit takılır."),
+        e(["puppeteer"], .manual, .medium, "Test tarayıcıları `npx puppeteer browsers install` ile yeniden indirilmeli."),
+    ]
+
+    static func impact(forHomeCacheNamed name: String) -> Impact? {
+        homeCaches.first { $0.names.contains(PathKey.foldName(name)) }?.impact
+    }
+
     /// `Google` klasöründe Android Studio da olabilir; o zaman içinde yerel geçmiş vardır.
     static func impact(forCacheAt url: URL) -> Impact? {
         if PathKey.foldName(url.lastPathComponent) == "google" {
             let kids = (try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []
-            if kids.contains(where: { PathKey.foldName($0).hasPrefix("androidstudio") }) { return ideImpact }
+            if kids.contains(where: { PathKey.foldName($0).hasPrefix("androidstudio") }) { return ide }
         }
         return impact(forCacheNamed: url.lastPathComponent)
     }

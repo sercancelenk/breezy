@@ -1,7 +1,7 @@
 import Foundation
 
 public enum FindingCategory: String, Sendable, Codable, CaseIterable {
-    case cache, logs, homebrew, xcode, devArtifact, large, backup, installers
+    case cache, logs, homebrew, xcode, devArtifact, devCache, large, backup, installers
 
     public var title: String {
         switch self {
@@ -10,6 +10,7 @@ public enum FindingCategory: String, Sendable, Codable, CaseIterable {
         case .homebrew: "Homebrew önbelleği"
         case .xcode: "Xcode"
         case .devArtifact: "Geliştirici çıktıları"
+        case .devCache: "Geliştirici önbellekleri"
         case .large: "Büyük dosyalar"
         case .backup: "Cihaz yedekleri"
         case .installers: "Kurulum dosyaları"

@@ -9,7 +9,9 @@ struct ChildrenRule: Rule {
     let confidence: Confidence
     let reason: String
     var impact: Impact = .routine
-    var knownApps = false
+    /// Klasörü adından tanır; tanınmayana `impact` verilir.
+    var known: @Sendable (URL) -> Impact? = { _ in nil }
+    var minBytes: Int64 = 1
 
     var categories: Set<FindingCategory> { [category] }
 
@@ -19,12 +21,12 @@ struct ChildrenRule: Rule {
             guard !excluding.contains(url.lastPathComponent) else { return [] }
             let size = DirectorySizer.measure(url, cancel: cancel)
             context.log.record(size, category)
-            guard size.bytes > 0 else { return [] }
-            let known = knownApps ? KnownApps.impact(forCacheAt: url) : nil
+            guard size.bytes >= minBytes else { return [] }
+            let app = known(url)
             return [Finding(url: url, size: size.bytes, category: category, confidence: confidence,
-                            reason: known?.regeneration == .never ? "Önbellek, ama geri gelmeyen veri de tutuyor" : reason,
+                            reason: app?.regeneration == .never ? "Önbellek, ama geri gelmeyen veri de tutuyor" : reason,
                             lastModified: DirectorySizer.modificationDate(of: url),
-                            impact: known ?? impact,
+                            impact: app ?? impact,
                             fileCount: size.files, newest: size.newest)]
         }
     }

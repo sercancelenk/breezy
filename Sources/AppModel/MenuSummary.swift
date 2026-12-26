@@ -50,7 +50,7 @@ public extension FindingCategory {
     /// "Temizlenebilir" toplama girer mi? Kişisel dosyalar ve cihaz yedekleri girmez.
     var isCleanable: Bool {
         switch self {
-        case .cache, .logs, .homebrew, .xcode, .devArtifact, .installers: true
+        case .cache, .logs, .homebrew, .xcode, .devArtifact, .devCache, .installers: true
         case .large, .backup: false
         }
     }

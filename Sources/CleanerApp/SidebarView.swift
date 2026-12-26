@@ -70,7 +70,7 @@ struct SidebarView: View {
 
     private static let groups: [(title: String, categories: [FindingCategory])] = [
         ("SİSTEM VE UYGULAMALAR", [.cache, .logs, .installers, .backup]),
-        ("GELİŞTİRİCİ", [.xcode, .devArtifact, .homebrew]),
+        ("GELİŞTİRİCİ", [.xcode, .devArtifact, .devCache, .homebrew]),
     ]
 
     private func header(_ title: String) -> some View {
