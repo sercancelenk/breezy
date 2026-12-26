@@ -1,0 +1,22 @@
+name: bench
+on:
+  push:
+    branches: ['bench/**']
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: |
+          git worktree add ../eski 7b225ef
+          cp Tests/RulesTests/BenchTests.swift ../eski/Tests/RulesTests/
+          (cd ../eski && swift build -q --build-tests -c release -Xswiftc -enable-testing)
+          swift build -q --build-tests -c release -Xswiftc -enable-testing
+          for i in 1 2; do
+            for d in ../eski .; do echo "== $d"; (cd "$d" && swift test -q -c release -Xswiftc -enable-testing --skip-build --filter bench | grep BENCH); done
+          done
