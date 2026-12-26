@@ -1,8 +1,9 @@
 # Yalnızca elle başlar: Actions → Release → Run workflow (main).
-# Sonuç herkese açılmaz: imzalı ve Apple onaylı .dmg bir TASLAK GitHub sürümüne konur.
+# Varsayılan sonuç herkese açılmaz: imzalı ve Apple onaylı .dmg bir TASLAK GitHub sürümüne konur.
 # Taslaktaki dosyayı Mac'inde dene, sonra sürüm sayfasında "Publish release" de. Etiket o anda oluşur.
+# "Bütün denetimler geçerse yayınla" işaretlenirse son adım taslağı kendisi açar.
 name: Release
-run-name: Release ${{ inputs.version }}
+run-name: Release ${{ inputs.version }}${{ inputs.publish && ' (yayınla)' || ' (taslak)' }}
 
 on:
   workflow_dispatch:
@@ -11,6 +12,11 @@ on:
         description: Sürüm numarası (örn. 1.0.0)
         required: true
         type: string
+      publish:
+        description: Bütün denetimler geçerse yayınla (işaretlenmezse taslak kalır)
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -103,6 +109,21 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
+      # İndirilecek dosyanın kendisi açılır; kullanıcının kopyalayacağı uygulama çökmeden durmalı.
+      - name: İmzalı uygulamayı .dmg içinden aç
+        run: |
+          set -euo pipefail
+          mount="$RUNNER_TEMP/breezy"
+          mkdir "$mount"
+          hdiutil attach build/Breezy.dmg -quiet -readonly -nobrowse -mountpoint "$mount"
+          [ "$(plutil -extract CFBundleShortVersionString raw "$mount/Breezy.app/Contents/Info.plist")" = "$VERSION" ]
+          ditto "$mount/Breezy.app" "$RUNNER_TEMP/Breezy.app"
+          hdiutil detach "$mount" -quiet
+          "$RUNNER_TEMP/Breezy.app/Contents/MacOS/CleanerApp" & pid=$!
+          sleep 8
+          kill -0 "$pid"
+          kill "$pid"
+
       - name: Taslak sürümü oluştur
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,3 +138,18 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "Breezy $VERSION" --notes-file ".github/release-notes/$VERSION.md"
           echo "Taslak hazır: Releases sayfasındaki $TAG. Dosyayı Mac'inde dene, sonra Publish release de." >> "$GITHUB_STEP_SUMMARY"
+
+      # Taslağa yüklenen dosya geri indirilir; imzalanıp onaylananla aynı değilse yayın açılmaz.
+      - name: Yayınla
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/indirilen"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/indirilen"
+          cmp build/Breezy.dmg "$RUNNER_TEMP/indirilen/Breezy.dmg"
+          (cd "$RUNNER_TEMP/indirilen" && shasum -a 256 -c Breezy.dmg.sha256)
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          echo "Yayınlandı: $TAG" >> "$GITHUB_STEP_SUMMARY"
