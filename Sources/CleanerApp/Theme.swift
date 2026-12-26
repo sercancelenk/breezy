@@ -284,6 +284,8 @@ enum Format {
 /// Öğeleri satır satır sarar; her öğe kendi doğal genişliğinde kalır.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Satırlar arası; verilmezse `spacing`.
+    var lineSpacing: CGFloat?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         arrange(subviews, width: proposal.width ?? .infinity).size
@@ -299,7 +301,7 @@ struct FlowLayout: Layout {
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxW: CGFloat = 0
         for s in subviews {
             let sz = s.sizeThatFits(.unspecified)
-            if x > 0, x + sz.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            if x > 0, x + sz.width > width { x = 0; y += rowH + (lineSpacing ?? spacing); rowH = 0 }
             origins.append(CGPoint(x: x, y: y))
             x += sz.width + spacing; rowH = max(rowH, sz.height); maxW = max(maxW, x - spacing)
         }

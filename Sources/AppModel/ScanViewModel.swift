@@ -164,7 +164,9 @@ public final class ScanViewModel {
                                isScanning: phase == .scanning, now: now)
         case .category(let c):
             let items = findings(in: .category(c))
-            return MenuSummary(record: records[c], bytes: items.reduce(0) { $0 + ($1.isBlocked ? 0 : $1.size) }, count: items.count,
+            // Sayı ve boyut aynı öğeleri anlatır: korunanlar listede görünür ama ikisine de girmez.
+            let open = items.filter { !$0.isBlocked }
+            return MenuSummary(record: records[c], bytes: open.reduce(0) { $0 + $1.size }, count: open.count, isEmpty: items.isEmpty,
                                isScanning: phase == .scanning || categoryScanning == c, now: now)
         case .folder(let f):
             // İlk taramada biten klasörün sayısı diğerlerini beklemeden kesinleşir.
@@ -438,12 +440,12 @@ public final class ScanViewModel {
     }
 
     /// Seçilenler Çöp Kutusu'ndan da silinince hemen açılacak alan; en az bu kadardır. İptal edilirse nil.
-    public nonisolated static func reclaimable(_ items: [Finding]) async -> Int64? {
+    public nonisolated static func reclaimable(_ items: [Finding]) async -> ReclaimEstimate? {
         let flag = CancelFlag()
         return await withTaskCancellationHandler {
             await Task.detached(priority: .utility) {
                 let bytes = items.reduce(Int64(0)) { $0 + (flag.isSet ? 0 : Reclaim.atLeast($1.url, cancel: flag)) }
-                return flag.isSet ? nil : bytes
+                return flag.isSet ? nil : ReclaimEstimate(ids: Set(items.map(\.id)), bytes: bytes)
             }.value
         } onCancel: { flag.set() }
     }
@@ -507,6 +509,14 @@ public final class ScanViewModel {
             return "Bağlantı başarısız: \(error.localizedDescription)"
         }
     }
+}
+
+/// Ölçüldüğü öğelerle birlikte durur; taşınacaklar değişince eski sayı yeni listenin yanında görünmez.
+public struct ReclaimEstimate: Equatable, Sendable {
+    let ids: Set<String>
+    let bytes: Int64
+
+    public func bytes(for items: [Finding]) -> Int64? { Set(items.map(\.id)) == ids ? bytes : nil }
 }
 
 /// Çöp Kutusu boşaltıldıktan sonraki gerçek fark.

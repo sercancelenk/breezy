@@ -9,13 +9,12 @@ struct ConfirmSheet: View {
     /// Ekran açılırkenki seçim; sonradan biten tarama bu listeyi değiştirmez.
     let items: [Finding]
     @State private var acceptsSync = false
-    /// Çöp Kutusu boşalınca hemen açılacak alan; ölçülene kadar nil.
-    @State private var reclaimable: Int64?
-    /// Bir uygulama kapanınca uyarılar yeniden hesaplanır.
-    @State private var closedApps = 0
+    @State private var estimate: ReclaimEstimate?
+    /// Bir uygulama açılıp kapanınca uyarılar ve taşınacaklar yeniden hesaplanır.
+    @State private var appChanges = 0
 
     var body: some View {
-        let _ = closedApps
+        let _ = appChanges
         let run = model.dryRun(items), moving = run.movable(includingSynced: acceptsSync)
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -27,9 +26,9 @@ struct ConfirmSheet: View {
                         .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
                 }
             }
-            Text("Öğeler silinmez, Çöp Kutusu'na taşınır ve oradan geri alınabilir. " + space)
+            Text("Öğeler silinmez, Çöp Kutusu'na taşınır ve oradan geri alınabilir. " + space(moving))
                 .font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-            let risky = run.allowed.filter(Self.isRisky)
+            let risky = moving.filter(Self.isRisky)
             if !risky.isEmpty {
                 Label("\(risky.count) öğe geri gelmeyebilir veya bir uygulamayı etkileyebilir.", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textPrimary)
@@ -67,15 +66,22 @@ struct ConfirmSheet: View {
         .padding(24)
         .frame(width: 620)
         .background(Theme.canvas)
-        .task { reclaimable = await ScanViewModel.reclaimable(items) }
+        // Yalnızca gerçekten taşınacaklar ölçülür; liste değişince eski ölçüm iptal olur.
+        .task(id: moving.map(\.id)) {
+            if let new = await ScanViewModel.reclaimable(moving) { estimate = new }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
+            appChanges += 1
+        }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
-            closedApps += 1
+            appChanges += 1
         }
     }
 
-    private var space: String {
-        guard let reclaimable else { return "Çöp Kutusu'nu boşaltınca açılacak alan ölçülüyor…" }
-        return "Çöp Kutusu'nu boşaltınca en az \(Format.bytes(reclaimable)) hemen açılır."
+    private func space(_ moving: [Finding]) -> String {
+        if moving.isEmpty { return "Şu an taşınacak öğe yok." }
+        guard let bytes = estimate?.bytes(for: moving) else { return "Çöp Kutusu'nu boşaltınca açılacak alan ölçülüyor…" }
+        return "Çöp Kutusu'nu boşaltınca en az \(Format.bytes(bytes)) hemen açılır."
     }
 }
 

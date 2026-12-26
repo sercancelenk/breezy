@@ -26,13 +26,13 @@ public struct MenuSummary: Equatable, Sendable {
     public let count: Int
     public let scannedAt: Date?
 
-    init(record: ScanRecord?, bytes: Int64, count: Int, isScanning: Bool, now: Date) {
+    init(record: ScanRecord?, bytes: Int64, count: Int, isEmpty: Bool? = nil, isScanning: Bool, now: Date) {
         self.bytes = bytes; self.count = count; scannedAt = record?.date
         state = if isScanning { .scanning }
             else if let record {
                 if record.isPartial { .partial }
                 else if now.timeIntervalSince(record.date) > Self.staleAfter { .stale }
-                else if count == 0 { .clean }
+                else if isEmpty ?? (count == 0) { .clean }
                 else { .found }
             } else { .notScanned }
     }

@@ -260,7 +260,7 @@ struct RootView: View {
                         HStack(spacing: 8) {
                             Image(systemName: c.symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(c.tint)
                             Text(c.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                            Text(Format.bytes(group.items.reduce(0) { $0 + $1.size }))
+                            Text(Format.bytes(model.summary(.category(c)).bytes))
                                 .font(.system(size: 12).monospacedDigit()).foregroundStyle(Theme.textSecondary)
                         }
                         .foregroundStyle(Theme.textPrimary)
