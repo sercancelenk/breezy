@@ -12,7 +12,7 @@ Dosyalarının içeriği okunmaz, verilerin bu Mac'ten çıkmaz.
 ![macOS 26](https://img.shields.io/badge/macOS-26-black?logo=apple)
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-orange?logo=swift)
 ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue)
-![Tests](https://img.shields.io/badge/tests-181%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-208%20passing-brightgreen)
 ![Privacy](https://img.shields.io/badge/telemetry-none-success)
 [![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 

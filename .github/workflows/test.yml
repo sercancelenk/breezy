@@ -36,12 +36,3 @@ jobs:
             sips -Z 1180 -s formatOptions 55 "$f" >/dev/null
             echo "@@$(basename "$f") $(base64 -i "$f" | tr -d '\n')"
           done
-      # GEÇİCİ: tanıtım sayfasının görüntüleri ve simge bir kez üretilir, sonraki commit'te bu adım kalkar.
-      - if: always()
-        run: |
-          mkdir -p /tmp/ev /tmp/cikti
-          CFFIXED_USER_HOME=/tmp/ev BREEZY_SITE_PICTURES=/tmp/cikti swift test -q --skip-build --filter sitePictures || true
-          for f in /tmp/cikti/*.jpg; do echo "@@site-$(basename "$f") $(base64 -i "$f" | tr -d '\n')"; done
-          scripts/make-icon.sh
-          echo "@@icon.png $(base64 -i docs/icon.png | tr -d '\n')"
-          echo "@@AppIcon.icns $(base64 -i Resources/AppIcon.icns | tr -d '\n')"
