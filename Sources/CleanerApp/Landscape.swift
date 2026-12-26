@@ -17,8 +17,8 @@ struct LandscapeLayout: Equatable {
     let width: CGFloat
 
     static let labelInset: CGFloat = 10
-    static let titleFont = NSFont.systemFont(ofSize: 12.5)
-    static let sizeFont = NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .bold)
+    static var titleFont: NSFont { .systemFont(ofSize: 12.5) }
+    static var sizeFont: NSFont { .monospacedDigitSystemFont(ofSize: 15, weight: .bold) }
 
     init(_ parts: [DiskPart], width: CGFloat) {
         let total = parts.reduce(0.0) { $0 + Double($1.bytes) }
